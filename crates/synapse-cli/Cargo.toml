@@ -19,3 +19,4 @@ synapse-autodiff.workspace = true
 synapse-nn.workspace = true
 synapse-corrosion.workspace = true
 synapse-physics.workspace = true
+synapse-studio.workspace = true

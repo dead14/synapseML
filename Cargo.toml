@@ -14,6 +14,7 @@ members = [
     "crates/synapse-pinn",
     "crates/synapse-corrosion",
     "crates/synapse-physics",
+    "crates/synapse-studio",
     "crates/synapse-cli",
     "crates/synapse-conformance",
 ]
@@ -44,3 +45,4 @@ synapse-equations = { path = "crates/synapse-equations" }
 synapse-pinn = { path = "crates/synapse-pinn" }
 synapse-corrosion = { path = "crates/synapse-corrosion" }
 synapse-physics = { path = "crates/synapse-physics" }
+synapse-studio = { path = "crates/synapse-studio" }

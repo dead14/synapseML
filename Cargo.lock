@@ -157,6 +157,7 @@ dependencies = [
  "synapse-nn",
  "synapse-physics",
  "synapse-runtime",
+ "synapse-studio",
 ]
 
 [[package]]
@@ -276,6 +277,25 @@ dependencies = [
  "synapse-autodiff",
  "synapse-contracts",
  "synapse-verify",
+]
+
+[[package]]
+name = "synapse-studio"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "synapse-autodiff",
+ "synapse-contracts",
+ "synapse-core",
+ "synapse-corrosion",
+ "synapse-cpu",
+ "synapse-equations",
+ "synapse-nn",
+ "synapse-optim",
+ "synapse-physics",
+ "synapse-pinn",
+ "synapse-runtime",
 ]
 
 [[package]]

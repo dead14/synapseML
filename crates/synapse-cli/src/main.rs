@@ -20,6 +20,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Launch the Arc-styled interactive Synapse Studio web GUI backed by the native Rust engine
+    Studio {
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        #[arg(short, long, default_value_t = 7860)]
+        port: u16,
+        #[arg(long, default_value_t = false)]
+        no_open: bool,
+    },
     /// Inspect runtime environment, CPU threads, and verified operator/AD capability manifest
     Doctor,
     /// Verify Forward, Reverse, Mixed-Mode Higher-Order AD, and PRD VAL-03/VAL-04 oracles
@@ -479,6 +488,12 @@ fn run_corrosion(
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
+        Commands::Studio {
+            host,
+            port,
+            no_open,
+        } => synapse_studio::serve(&host, port, !no_open)
+            .map_err(|e| SynapseError::IoError(e.to_string())),
         Commands::Doctor => run_doctor(),
         Commands::VerifyAd => verify_ad(),
         Commands::PlanDemo => run_plan_demo(),

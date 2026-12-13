@@ -1,0 +1,21 @@
+[package]
+name = "synapse-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Arc-styled interactive web GUI & embedded Rust API server for Synapse Rust ML & Physics"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+synapse-contracts.workspace = true
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-cpu.workspace = true
+synapse-runtime.workspace = true
+synapse-equations.workspace = true
+synapse-nn.workspace = true
+synapse-optim.workspace = true
+synapse-pinn.workspace = true
+synapse-corrosion.workspace = true
+synapse-physics.workspace = true

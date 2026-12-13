@@ -31,12 +31,16 @@ synapse-physics (public facade & prelude) + synapse-cli
 | `synapse-equations` & `synapse-pinn` | `Interval`, `SpaceTime`, `DomainBox`, LHS sampling, `Dirichlet`/`Neumann` BCs, `InitialCondition` (value & derivative), `PhysicalScaling` nondimensionalization, **VAL-04** identifiability diagnostics, `PINNSolver` (Adam + RAR + L-BFGS), inverse parameter discovery |
 | `synapse-corrosion` | Hybrid Physics-ML pipeline corrosion (`dh/dt = -CR_phys * exp(g_θ(x))`), De Waard–Milliams CO₂ & constant baselines, ILI/UT data fusion, monotonicity constraints, remaining life & Monte Carlo PoF |
 | `synapse-physics` | Public facade (`synapse_physics::prelude::*`), PRD `CNN-F1` (52,138 params with microbatch accumulation & atomic checksummed save/resume), tiled CNN sweep, and scientific benchmarks |
-| `synapse-cli` | Standalone `synapse` CLI (`doctor`, `verify-ad`, `plan-demo`, `cnn-train`, `benchmark`, `corrosion`) |
+| `synapse-studio` | Arc-styled interactive web GUI (Arc `foundation.css`, inset screen shell, live SVG charts, light/dark + 6 accents) served by a zero-Python pure-Rust HTTP/JSON API |
+| `synapse-cli` | Standalone `synapse` CLI (`studio`, `doctor`, `verify-ad`, `plan-demo`, `cnn-train`, `benchmark`, `corrosion`) |
 | `synapse-conformance` | Independent conformance & adversarial suite testing Propositions A/B/C, VAL-02/03/04, operator parity, microbatch accumulation, resume equivalence, and 10 adversarial witness mutations |
 
 ## Quick Commands
 
 ```powershell
+# 0. Launch the Arc-styled interactive Synapse Studio GUI in your browser
+cargo run --release -p synapse-cli -- studio --port 7860
+
 # 1. Inspect system profile and verified operator/AD capability matrix
 cargo run --release -p synapse-cli -- doctor
 
