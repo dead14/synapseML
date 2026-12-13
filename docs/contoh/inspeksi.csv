@@ -1,0 +1,9 @@
+joint_id,time_years,source,thickness_mm
+101,0,UT,8.00
+101,1,UT,7.92
+101,2,UT,7.85
+101,3,UT,7.78
+102,0,ILI,9.00
+102,1,ILI,8.95
+102,2,ILI,8.90
+102,3,ILI,8.86

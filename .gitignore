@@ -6,6 +6,8 @@
 *.syn
 *.csv
 !/crates/synapse-corrosion/data/ili.csv
+!/docs/contoh/pendinginan.csv
+!/docs/contoh/inspeksi.csv
 
 # OS / Editor files
 .DS_Store

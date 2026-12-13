@@ -1,5 +1,7 @@
 # External corrosion inspection sample
 
+Panduan dalam bahasa Indonesia tersedia di [Tutorial pemula](../../../docs/TUTORIAL-ID.md#4-coba-data-korosi-bawaan). Untuk data sendiri, ikuti [latihan mengubah tabel Excel menjadi CSV dan membaca prediksi](../../../docs/TUTORIAL-ID.md#5-olah-data-inspeksi-sendiri).
+
 [Download the original data from Mendeley Data](https://doi.org/10.17632/c2h2jf5c54.1).
 Rioshar Yarveisy, Faisal Khan and Rouzbeh Abbassi (2021), *Dataset for: Cross-country Pipeline Inspection Data Analysis and Testing of Probabilistic Degradation Models*, version 1. The source data and derived CSVs are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Keep this attribution and describe any further changes when sharing them.
 
