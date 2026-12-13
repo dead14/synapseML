@@ -3,10 +3,19 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use synapse_autodiff::Tape;
+use synapse_autodiff::{Tape, Var};
 use synapse_core::{units, Result, Rng, SynapseError};
 use synapse_nn::{Activation, MLP};
 use synapse_optim::{Adam, Optimizer, LBFGS};
+
+pub mod inspection;
+
+// Same smooth log-rate limit for the physics residual and reported rates.
+fn bounded_correction(tape: &mut Tape, raw: Var) -> Var {
+    let half = tape.scale(raw, 0.5);
+    let bounded = tape.tanh(half);
+    tape.scale(bounded, 2.0)
+}
 
 /// Process & environmental operating conditions affecting pipeline corrosion.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -314,8 +323,10 @@ impl HybridCorrosionModel {
     ) -> f64 {
         let cr_phys = mechanistic.corrosion_rate_mm_per_year(conditions);
         let feat = Self::build_correction_input(time_years / self.horizon_years, conditions);
-        let g = self.correction_net.eval_scalar(&feat).clamp(-3.0, 3.0);
-        cr_phys * g.exp()
+        let mut tape = Tape::with_capacity(4);
+        let raw = tape.constant(self.correction_net.eval_scalar(&feat));
+        let g = bounded_correction(&mut tape, raw);
+        cr_phys * tape.val(g).exp()
     }
 
     fn build_correction_input(t_norm: f64, cond: &OperatingConditions) -> Vec<f64> {
@@ -399,10 +410,7 @@ impl HybridCorrosionModel {
                 let dh_dt = jet.d1;
 
                 let g_raw = correction_net.forward_var(tape, g_vars, &nom_feats[i])[0];
-                // Keep log-correction smoothly bounded via 2.0 * tanh(g_raw / 2.0)
-                let half_g = tape.scale(g_raw, 0.5);
-                let th_g = tape.tanh(half_g);
-                let g_bounded = tape.scale(th_g, 2.0);
+                let g_bounded = bounded_correction(tape, g_raw);
                 let exp_g = tape.exp(g_bounded);
 
                 let norm_rate = tape.scale(exp_g, scale_cr);
@@ -676,6 +684,12 @@ mod tests {
         };
 
         let (model, report) = HybridCorrosionModel::fit(&mech, cond, &inspections, cfg).unwrap();
+
+        let input = HybridCorrosionModel::build_correction_input(0.4, &cond);
+        let raw = model.correction_net.eval_scalar(&input);
+        let expected_rate = 0.25 * (2.0 * (raw / 2.0).tanh()).exp();
+        let rate = model.predict_corrosion_rate_mm_per_year(10.0, &cond, &mech);
+        assert!((rate - expected_rate).abs() < 1e-12);
 
         // Check thickness prediction accuracy at t = 10 yrs (exact = 9.20 mm)
         let pred_10 = model.predict_thickness_mm(10.0);

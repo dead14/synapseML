@@ -5,6 +5,34 @@
     view: 'overview',
     doctor: null,
     adReport: null,
+    builder: {
+      step: 1,
+      preset: 'heat',
+      mode: 'pde_2d',
+      x_min: 0.0,
+      x_max: 1.0,
+      t_min: 0.0,
+      t_max: 1.0,
+      equation: 'u_t - 0.1 * u_xx = 0',
+      ic_expr: 'sin(pi * x)',
+      ic_deriv_expr: '',
+      bc_left_expr: '0',
+      bc_right_expr: '0',
+      use_inverse_param: false,
+      inverse_init: 0.35,
+      csv_observations: '',
+      hidden_width: 20,
+      collocation_points: 120,
+      epochs: 500,
+      lbfgs_iters: 100,
+      running: false,
+      result: null,
+      error: null,
+      pred_x: 0.5,
+      pred_t: 0.5,
+      pred_out: null,
+      pred_err: null
+    },
     pinn: {
       problem: 'heat',
       alpha: 0.1,
@@ -35,6 +63,10 @@
       error: null
     },
     corrosion: {
+      sample: true,
+      evaluation: null,
+      evaluating: false,
+      evaluationError: null,
       initial_thickness_mm: 12.7,
       min_allowable_thickness_mm: 6.0,
       mechanistic_model: 'constant',
@@ -55,6 +87,7 @@
 
   const VIEW_TITLES = {
     overview: 'Overview',
+    builder: 'Build predictor',
     pinn: 'PINN & PDE solver',
     planner: 'Memory & planner',
     cnn: 'CNN-F1 trainer',
@@ -270,7 +303,7 @@
           <h1 class="page-title">Overview</h1>
           <p class="page-subtitle">Memory-budgeted Rust runtime, higher-order AD, PINN solvers, and asset integrity in one verified workspace.</p>
         </div>
-        <button type="button" class="btn btn-primary btn-md" id="launchPinnBtn">Open PINN solver</button>
+        <button type="button" class="btn btn-primary btn-md" id="launchPinnBtn">Build custom predictor</button>
       </div>
 
       <!-- Arc 5-Column KPI Strip + Chart Card -->
@@ -384,7 +417,8 @@
             </div>
           </div>
           <ul class="bar-list">
-            <li><button type="button" class="bar-row" data-jump="pinn"><span class="bar-fill" style="width:94%;"></span><span class="bar-name">PINN &amp; PDE forward / inverse</span><span class="bar-val">Open</span></button></li>
+            <li><button type="button" class="bar-row" data-jump="builder"><span class="bar-fill" style="width:98%;"></span><span class="bar-name">Step-by-step custom equation builder</span><span class="bar-val">4 steps</span></button></li>
+            <li><button type="button" class="bar-row" data-jump="pinn"><span class="bar-fill" style="width:90%;"></span><span class="bar-name">PINN &amp; PDE forward / inverse</span><span class="bar-val">Open</span></button></li>
             <li><button type="button" class="bar-row" data-jump="planner"><span class="bar-fill" style="width:86%;"></span><span class="bar-name">Joint tile + checkpoint planner</span><span class="bar-val">Open</span></button></li>
             <li><button type="button" class="bar-row" data-jump="cnn"><span class="bar-fill" style="width:76%;"></span><span class="bar-name">CNN-F1 microbatch trainer</span><span class="bar-val">Open</span></button></li>
             <li><button type="button" class="bar-row" data-jump="corrosion"><span class="bar-fill" style="width:82%;"></span><span class="bar-name">Hybrid corrosion &amp; RUL</span><span class="bar-val">Open</span></button></li>
@@ -394,7 +428,7 @@
       </section>
     `;
 
-    document.getElementById('launchPinnBtn').addEventListener('click', () => navigate('pinn'));
+    document.getElementById('launchPinnBtn').addEventListener('click', () => navigate('builder'));
     document.querySelectorAll('[data-kpi]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.overviewKpi = Number(btn.dataset.kpi);
@@ -442,6 +476,587 @@
         }
       });
     });
+  }
+
+  // === View 1B: Step-by-Step Custom Physics Predictor Builder ===
+  const BUILDER_PRESETS = {
+    heat: {
+      label: 'Heat 1D PDE',
+      mode: 'pde_2d',
+      x_min: 0, x_max: 1, t_min: 0, t_max: 1,
+      equation: 'u_t - 0.1 * u_xx = 0',
+      ic_expr: 'sin(pi * x)',
+      ic_deriv_expr: '',
+      bc_left_expr: '0',
+      bc_right_expr: '0',
+      use_inverse_param: false,
+      inverse_init: 0.35,
+      csv_observations: ''
+    },
+    burgers: {
+      label: 'Burgers nonlinear PDE',
+      mode: 'pde_2d',
+      x_min: -1, x_max: 1, t_min: 0, t_max: 1,
+      equation: 'u_t + u * u_x - 0.02 * u_xx = 0',
+      ic_expr: '-sin(pi * x)',
+      ic_deriv_expr: '',
+      bc_left_expr: '0',
+      bc_right_expr: '0',
+      use_inverse_param: false,
+      inverse_init: 0.05,
+      csv_observations: ''
+    },
+    cooling: {
+      label: 'Newton cooling ODE',
+      mode: 'ode_1d',
+      x_min: 0, x_max: 1, t_min: 0, t_max: 3,
+      equation: 'u_t + 0.8 * (u - 0.25) = 0',
+      ic_expr: '1.0',
+      ic_deriv_expr: '',
+      bc_left_expr: '',
+      bc_right_expr: '',
+      use_inverse_param: false,
+      inverse_init: 0.5,
+      csv_observations: ''
+    },
+    harmonic: {
+      label: 'Harmonic oscillator',
+      mode: 'ode_1d',
+      x_min: 0, x_max: 1, t_min: 0, t_max: 3.14159,
+      equation: 'u_tt + 4 * u = 0',
+      ic_expr: '1.0',
+      ic_deriv_expr: '0.0',
+      bc_left_expr: '',
+      bc_right_expr: '',
+      use_inverse_param: false,
+      inverse_init: 1.0,
+      csv_observations: ''
+    },
+    inverse: {
+      label: 'Inverse sensor calibration',
+      mode: 'pde_2d',
+      x_min: 0, x_max: 1, t_min: 0, t_max: 1,
+      equation: 'u_t - alpha * u_xx = 0',
+      ic_expr: 'sin(pi * x)',
+      ic_deriv_expr: '',
+      bc_left_expr: '0',
+      bc_right_expr: '0',
+      use_inverse_param: true,
+      inverse_init: 0.35,
+      csv_observations: [
+        'x, t, u',
+        '0.25, 0.25, 0.5522',
+        '0.50, 0.25, 0.7810',
+        '0.75, 0.25, 0.5522',
+        '0.25, 0.50, 0.4313',
+        '0.50, 0.50, 0.6100',
+        '0.75, 0.50, 0.4313',
+        '0.50, 0.75, 0.4765',
+        '0.50, 1.00, 0.3722'
+      ].join('\n')
+    }
+  };
+
+  function renderBuilder() {
+    const b = state.builder;
+    const is2d = b.mode === 'pde_2d';
+    const res = b.result;
+
+    let stepBody = '';
+    if (b.step === 1) {
+      stepBody = `
+        <section class="surface-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Step 1: Choose domain and problem template</h2>
+              <p class="card-subtitle">Start from a preset or configure a custom 1D time ODE or 2D space-time PDE domain</p>
+            </div>
+            <div class="segmented" role="group" aria-label="Domain dimension">
+              <button type="button" class="seg-btn" data-b-mode="ode_1d" aria-pressed="${!is2d}">1D ODE u(t)</button>
+              <button type="button" class="seg-btn" data-b-mode="pde_2d" aria-pressed="${is2d}">2D PDE u(x, t)</button>
+            </div>
+          </div>
+          <div class="card-body" style="display:grid;gap:20px;">
+            <div>
+              <div style="font-size:var(--text-xs);color:var(--text-secondary);font-weight:500;margin-bottom:8px;">Quick templates (fills all 4 steps automatically)</div>
+              <div class="chip-row">
+                ${Object.entries(BUILDER_PRESETS)
+                  .map(
+                    ([k, v]) =>
+                      `<button type="button" class="btn ${b.preset === k ? 'btn-primary' : 'btn-secondary'}" data-b-preset="${k}">${esc(v.label)}</button>`
+                  )
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="form-grid">
+              ${
+                is2d
+                  ? `
+                <div class="field">
+                  <label for="bXmin">Space x_min</label>
+                  <input class="input" id="bXmin" type="number" step="0.1" value="${b.x_min}" />
+                </div>
+                <div class="field">
+                  <label for="bXmax">Space x_max</label>
+                  <input class="input" id="bXmax" type="number" step="0.1" value="${b.x_max}" />
+                </div>`
+                  : ''
+              }
+              <div class="field">
+                <label for="bTmin">Time t_min</label>
+                <input class="input" id="bTmin" type="number" step="0.1" value="${b.t_min}" />
+              </div>
+              <div class="field">
+                <label for="bTmax">Time t_max</label>
+                <input class="input" id="bTmax" type="number" step="0.1" value="${b.t_max}" />
+              </div>
+            </div>
+          </div>
+          <div class="step-footer">
+            <span style="font-size:var(--text-xs);color:var(--text-muted);">Step 1 of 4: domain bounds</span>
+            <button type="button" class="btn btn-primary" data-b-goto="2">Next: enter math equation</button>
+          </div>
+        </section>
+      `;
+    } else if (b.step === 2) {
+      stepBody = `
+        <section class="surface-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Step 2: Enter physics equation</h2>
+              <p class="card-subtitle">Write your ODE or PDE directly; Rust compiles it into a differentiable mixed-mode AD graph</p>
+            </div>
+            <span class="badge" data-tone="info">Exact 2nd-order AD</span>
+          </div>
+          <div class="card-body" style="display:grid;gap:16px;">
+            <div class="field">
+              <label for="bEq">Equation (form: LHS = RHS or residual = 0)</label>
+              <input class="formula-input" id="bEq" type="text" value="${esc(b.equation)}" placeholder="e.g. u_t - 0.1 * u_xx = 0" />
+            </div>
+
+            <div>
+              <div style="font-size:var(--text-xs);color:var(--text-muted);margin-bottom:6px;">Click a symbol to insert into your equation:</div>
+              <div class="chip-row">
+                ${['u', 'u_t', 'u_x', 'u_xx', 'u_tt', 'x', 't', 'alpha', 'pi', 'sin(', 'cos(', 'exp(', 'tanh(', '^2']
+                  .map(tok => `<button type="button" class="token-chip" data-insert-tok="${esc(tok)}">${esc(tok)}</button>`)
+                  .join('')}
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-top:8px;border-top:1px solid var(--border-subtle);">
+              <button type="button" class="arc-switch" id="bInvSwitch" role="switch" aria-checked="${b.use_inverse_param}">
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+                <span>Discover unknown physical parameter (alpha / nu / k) from data</span>
+              </button>
+              ${
+                b.use_inverse_param
+                  ? `
+                <div class="field" style="width:180px;">
+                  <label for="bInvInit">Initial guess</label>
+                  <input class="input" id="bInvInit" type="number" step="0.05" value="${b.inverse_init}" />
+                </div>`
+                  : ''
+              }
+            </div>
+          </div>
+          <div class="step-footer">
+            <button type="button" class="btn btn-secondary" data-b-goto="1">Back</button>
+            <button type="button" class="btn btn-primary" data-b-goto="3">Next: conditions &amp; CSV data</button>
+          </div>
+        </section>
+      `;
+    } else if (b.step === 3) {
+      stepBody = `
+        <section class="surface-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Step 3: Initial conditions, boundaries, and sensor CSV</h2>
+              <p class="card-subtitle">Define physical constraints and optionally paste measured sensor readings</p>
+            </div>
+          </div>
+          <div class="card-body" style="display:grid;gap:18px;">
+            <div class="form-grid">
+              <div class="field">
+                <label for="bIc">Initial condition u(x, t_min)</label>
+                <input class="formula-input" style="height:40px;font-size:var(--text-sm);" id="bIc" type="text" value="${esc(b.ic_expr)}" placeholder="e.g. sin(pi * x) or 1.0" />
+              </div>
+              <div class="field">
+                <label for="bIcd">Initial derivative u_t(x, t_min) (optional)</label>
+                <input class="formula-input" style="height:40px;font-size:var(--text-sm);" id="bIcd" type="text" value="${esc(b.ic_deriv_expr)}" placeholder="e.g. 0.0 for 2nd-order ODE" />
+              </div>
+              ${
+                is2d
+                  ? `
+                <div class="field">
+                  <label for="bBcl">Left boundary u(x_min, t)</label>
+                  <input class="formula-input" style="height:40px;font-size:var(--text-sm);" id="bBcl" type="text" value="${esc(b.bc_left_expr)}" placeholder="e.g. 0" />
+                </div>
+                <div class="field">
+                  <label for="bBcr">Right boundary u(x_max, t)</label>
+                  <input class="formula-input" style="height:40px;font-size:var(--text-sm);" id="bBcr" type="text" value="${esc(b.bc_right_expr)}" placeholder="e.g. 0" />
+                </div>`
+                  : ''
+              }
+            </div>
+
+            <div class="field">
+              <label for="bCsv">Optional CSV sensor observations (${is2d ? 'columns: x, t, u' : 'columns: t, u'})</label>
+              <textarea class="textarea-csv" id="bCsv" placeholder="${is2d ? 'x, t, u\n0.5, 0.25, 0.781\n0.5, 0.50, 0.610' : 't, u\n0.5, 0.75\n1.0, 0.58'}">${esc(b.csv_observations)}</textarea>
+            </div>
+          </div>
+          <div class="step-footer">
+            <button type="button" class="btn btn-secondary" data-b-goto="2">Back</button>
+            <button type="button" class="btn btn-primary" data-b-goto="4">Next: train &amp; predict</button>
+          </div>
+        </section>
+      `;
+    } else {
+      stepBody = `
+        <section class="surface-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Step 4: Train model and run live predictions</h2>
+              <p class="card-subtitle">Equation: <span style="font-family:monospace;color:var(--foreground);">${esc(b.equation)}</span></p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              ${res ? '<button type="button" class="btn btn-secondary" id="bExportCsvBtn">Export curve CSV</button>' : ''}
+              <button type="button" class="btn btn-primary" id="bTrainBtn" ${b.running ? 'disabled' : ''}>
+                ${b.running ? 'Training in Rust...' : 'Train custom predictor'}
+              </button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="form-grid">
+              <div class="field">
+                <label for="bWidth">Hidden layer width <span class="field-val" id="bWidthVal">${b.hidden_width}</span></label>
+                <input class="slider" id="bWidth" type="range" min="12" max="40" step="4" value="${b.hidden_width}" />
+              </div>
+              <div class="field">
+                <label for="bCol">Collocation points <span class="field-val" id="bColVal">${b.collocation_points}</span></label>
+                <input class="slider" id="bCol" type="range" min="40" max="240" step="20" value="${b.collocation_points}" />
+              </div>
+              <div class="field">
+                <label for="bEp">Adam epochs <span class="field-val" id="bEpVal">${b.epochs}</span></label>
+                <input class="slider" id="bEp" type="range" min="200" max="1000" step="100" value="${b.epochs}" />
+              </div>
+              <div class="field">
+                <label for="bLb">L-BFGS polish iters <span class="field-val" id="bLbVal">${b.lbfgs_iters}</span></label>
+                <input class="slider" id="bLb" type="range" min="0" max="180" step="20" value="${b.lbfgs_iters}" />
+              </div>
+            </div>
+          </div>
+          <div class="step-footer">
+            <button type="button" class="btn btn-secondary" data-b-goto="3">Back to conditions</button>
+            <span style="font-size:var(--text-xs);color:var(--text-muted);">Model runs 100% locally in Rust (f64 DiffJet2)</span>
+          </div>
+        </section>
+
+        ${b.error ? `<div class="alert" data-tone="danger"><strong>Formula or solver error:</strong> ${esc(b.error)}</div>` : ''}
+
+        ${
+          b.running
+            ? `<div class="surface-card"><div class="card-body" aria-busy="true"><div class="skeleton" style="width:40%;margin-bottom:12px;"></div><div class="skeleton" style="height:200px;"></div></div></div>`
+            : res
+            ? `
+          <section class="metric-grid">
+            <div class="metric-card">
+              <span class="kpi-label">Active predictor ID</span>
+              <span class="kpi-value">${esc(res.model_id)}</span>
+              <span class="kpi-delta" data-tone="success">${res.num_params} trainable params</span>
+            </div>
+            <div class="metric-card">
+              <span class="kpi-label">Final composite loss</span>
+              <span class="kpi-value">${fmtSci(res.final_loss)}</span>
+              <span class="kpi-delta">Physics residual ${fmtSci(res.final_physics_loss)}</span>
+            </div>
+            <div class="metric-card">
+              <span class="kpi-label">${res.inverse_param_estimated !== null ? 'Identified parameter' : 'Sensor rows fused'}</span>
+              <span class="kpi-value">${res.inverse_param_estimated !== null ? res.inverse_param_estimated.toFixed(5) : res.num_observations}</span>
+              <span class="kpi-delta" data-tone="info">${res.inverse_param_estimated !== null ? 'Calibrated from physics + data' : 'Collocation + IC/BC'}</span>
+            </div>
+            <div class="metric-card">
+              <span class="kpi-label">Rust training time</span>
+              <span class="kpi-value">${res.elapsed_secs.toFixed(2)} s</span>
+              <span class="kpi-delta" data-tone="success">Ready for live queries</span>
+            </div>
+          </section>
+
+          <!-- Live Prediction Machine Calculator -->
+          <section class="surface-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Live prediction machine (${esc(res.model_id)})</h2>
+                <p class="card-subtitle">Query your trained physics model at any coordinate and inspect exact AD derivatives</p>
+              </div>
+              <button type="button" class="btn btn-primary" id="bPredictBtn">Predict value</button>
+            </div>
+            <div class="card-body" style="display:grid;gap:16px;">
+              <div class="form-grid">
+                ${
+                  is2d
+                    ? `
+                  <div class="field">
+                    <label for="bPredX">Query coordinate x</label>
+                    <input class="input" id="bPredX" type="number" step="0.05" value="${b.pred_x}" />
+                  </div>`
+                    : ''
+                }
+                <div class="field">
+                  <label for="bPredT">Query time t</label>
+                  <input class="input" id="bPredT" type="number" step="0.05" value="${b.pred_t}" />
+                </div>
+              </div>
+              ${b.pred_err ? `<div class="alert" data-tone="danger">${esc(b.pred_err)}</div>` : ''}
+              ${
+                b.pred_out
+                  ? `
+                <div class="kv-grid">
+                  <div class="kv-cell"><span class="kv-k">Predicted u</span><span class="kv-v" style="color:var(--accent-strong);font-size:var(--text-lg);">${b.pred_out.value.toFixed(6)}</span></div>
+                  <div class="kv-cell"><span class="kv-k">Rate du/dt</span><span class="kv-v">${b.pred_out.du_dt.toFixed(6)}</span></div>
+                  ${b.pred_out.du_dx !== null ? `<div class="kv-cell"><span class="kv-k">Gradient du/dx</span><span class="kv-v">${b.pred_out.du_dx.toFixed(6)}</span></div>` : ''}
+                  ${b.pred_out.d2u_dx2 !== null ? `<div class="kv-cell"><span class="kv-k">Curvature d²u/dx²</span><span class="kv-v">${b.pred_out.d2u_dx2.toFixed(6)}</span></div>` : `<div class="kv-cell"><span class="kv-k">Acceleration d²u/dt²</span><span class="kv-v">${b.pred_out.d2u_dt2.toFixed(6)}</span></div>`}
+                </div>`
+                  : `<p style="margin:0;font-size:var(--text-xs);color:var(--text-muted);">Enter any coordinate above and click <strong>Predict value</strong> to evaluate the trained Rust model instantaneously.</p>`
+              }
+            </div>
+          </section>
+
+          <section class="grid-2">
+            <div class="surface-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Predicted field profile</h2>
+                  <p class="card-subtitle">${esc(res.slice_label)}</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="chart-box">
+                  ${buildDualLineSvg(res.preview_curve, 'coord', 'predicted', null, {
+                    ariaLabel: 'Custom predictor profile'
+                  })}
+                </div>
+              </div>
+            </div>
+            <div class="surface-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Training loss convergence (log10)</h2>
+                  <p class="card-subtitle">Composite total loss vs physics residual</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="chart-box">
+                  ${buildDualLineSvg(
+                    res.loss_curve.map(pt => ({
+                      epoch: pt.epoch,
+                      logTotal: Math.log10(Math.max(pt.total, 1e-12)),
+                      logPhys: Math.log10(Math.max(pt.physics, 1e-12))
+                    })),
+                    'epoch',
+                    'logTotal',
+                    'logPhys',
+                    { logY: true, xDecimals: 0, ariaLabel: 'Custom predictor loss curve' }
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+        `
+            : ''
+        }
+      `;
+    }
+
+    pageRoot.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Build predictor</h1>
+          <p class="page-subtitle">Follow the 4 steps below to enter your own mathematical equation, add optional sensor CSV data, train in Rust, and query live predictions.</p>
+        </div>
+      </div>
+
+      <nav class="stepper" aria-label="Predictor builder steps">
+        ${[
+          [1, 'Domain', is2d ? `x in [${b.x_min},${b.x_max}], t in [${b.t_min},${b.t_max}]` : `t in [${b.t_min},${b.t_max}]`],
+          [2, 'Equation', b.equation],
+          [3, 'Conditions & data', b.csv_observations.trim() ? 'IC/BC + CSV data' : 'IC / BC formulas'],
+          [4, 'Train & predict', res ? `Ready (${res.model_id})` : 'Run Rust solver']
+        ]
+          .map(
+            ([num, name, hint]) => `
+          <button type="button" class="step-tab" data-b-goto="${num}" aria-current="${b.step === num ? 'step' : 'false'}" data-done="${b.step > num}">
+            <span class="step-num">${num}</span>
+            <span class="step-meta">
+              <span class="step-name">${esc(name)}</span>
+              <span class="step-hint">${esc(hint)}</span>
+            </span>
+          </button>`
+          )
+          .join('')}
+      </nav>
+
+      ${stepBody}
+    `;
+
+    // Sync inputs before switching steps
+    const captureCurrentStep = () => {
+      const readNum = (id, key) => {
+        const el = document.getElementById(id);
+        if (el && el.value !== '') b[key] = Number(el.value);
+      };
+      const readStr = (id, key) => {
+        const el = document.getElementById(id);
+        if (el) b[key] = el.value;
+      };
+      readNum('bXmin', 'x_min');
+      readNum('bXmax', 'x_max');
+      readNum('bTmin', 't_min');
+      readNum('bTmax', 't_max');
+      readStr('bEq', 'equation');
+      readNum('bInvInit', 'inverse_init');
+      readStr('bIc', 'ic_expr');
+      readStr('bIcd', 'ic_deriv_expr');
+      readStr('bBcl', 'bc_left_expr');
+      readStr('bBcr', 'bc_right_expr');
+      readStr('bCsv', 'csv_observations');
+      readNum('bPredX', 'pred_x');
+      readNum('bPredT', 'pred_t');
+    };
+
+    document.querySelectorAll('[data-b-goto]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        captureCurrentStep();
+        b.step = Number(btn.dataset.bGoto);
+        renderView();
+      });
+    });
+
+    document.querySelectorAll('[data-b-mode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        captureCurrentStep();
+        b.mode = btn.dataset.bMode;
+        renderView();
+      });
+    });
+
+    document.querySelectorAll('[data-b-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.bPreset;
+        const p = BUILDER_PRESETS[key];
+        if (!p) return;
+        Object.assign(b, p, { preset: key, result: null, pred_out: null, error: null });
+        renderView();
+      });
+    });
+
+    document.querySelectorAll('[data-insert-tok]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('bEq');
+        if (!input) return;
+        const tok = btn.dataset.insertTok;
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
+        input.value = input.value.slice(0, start) + tok + input.value.slice(end);
+        b.equation = input.value;
+        input.focus();
+        input.setSelectionRange(start + tok.length, start + tok.length);
+      });
+    });
+
+    const invSw = document.getElementById('bInvSwitch');
+    if (invSw) {
+      invSw.addEventListener('click', () => {
+        captureCurrentStep();
+        b.use_inverse_param = !b.use_inverse_param;
+        renderView();
+      });
+    }
+
+    const bindSlider = (id, key, valId) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        b[key] = Number(el.value);
+        document.getElementById(valId).textContent = String(b[key]);
+      });
+    };
+    bindSlider('bWidth', 'hidden_width', 'bWidthVal');
+    bindSlider('bCol', 'collocation_points', 'bColVal');
+    bindSlider('bEp', 'epochs', 'bEpVal');
+    bindSlider('bLb', 'lbfgs_iters', 'bLbVal');
+
+    const trainBtn = document.getElementById('bTrainBtn');
+    if (trainBtn) {
+      trainBtn.addEventListener('click', async () => {
+        captureCurrentStep();
+        b.running = true;
+        b.error = null;
+        b.pred_out = null;
+        renderView();
+        try {
+          b.result = await apiPost('/api/builder/train', {
+            mode: b.mode,
+            x_min: b.x_min,
+            x_max: b.x_max,
+            t_min: b.t_min,
+            t_max: b.t_max,
+            equation: b.equation,
+            ic_expr: b.ic_expr,
+            ic_deriv_expr: b.ic_deriv_expr,
+            bc_left_expr: b.bc_left_expr,
+            bc_right_expr: b.bc_right_expr,
+            use_inverse_param: b.use_inverse_param,
+            inverse_init: b.inverse_init,
+            csv_observations: b.csv_observations,
+            hidden_width: b.hidden_width,
+            collocation_points: b.collocation_points,
+            epochs: b.epochs,
+            lbfgs_iters: b.lbfgs_iters
+          });
+          // Automatically evaluate initial prediction point
+          b.pred_x = 0.5 * (b.x_min + b.x_max);
+          b.pred_t = 0.5 * (b.t_min + b.t_max);
+          b.pred_out = await apiPost('/api/builder/predict', {
+            model_id: b.result.model_id,
+            x: b.pred_x,
+            t: b.pred_t
+          });
+        } catch (e) {
+          b.error = e.message;
+        } finally {
+          b.running = false;
+          renderView();
+        }
+      });
+    }
+
+    const predBtn = document.getElementById('bPredictBtn');
+    if (predBtn && res) {
+      predBtn.addEventListener('click', async () => {
+        captureCurrentStep();
+        b.pred_err = null;
+        try {
+          b.pred_out = await apiPost('/api/builder/predict', {
+            model_id: res.model_id,
+            x: b.pred_x,
+            t: b.pred_t
+          });
+        } catch (e) {
+          b.pred_err = e.message;
+        }
+        renderView();
+      });
+    }
+
+    const expBtn = document.getElementById('bExportCsvBtn');
+    if (expBtn && res) {
+      expBtn.addEventListener('click', () => {
+        const lines = ['coord,u_predicted'];
+        res.preview_curve.forEach(pt => lines.push(`${pt.coord},${pt.predicted}`));
+        downloadFile(`synapse_${res.model_id}_predictions.csv`, lines.join('\n'), 'text/csv');
+      });
+    }
   }
 
   // === View 2: PINN & PDE Studio ===
@@ -974,17 +1589,100 @@
   }
 
   // === View 5: Corrosion & Asset Integrity ===
+  function renderInspections(co) {
+    const result = co.evaluation;
+    pageRoot.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Corrosion integrity</h1>
+          <p class="page-subtitle">External corrosion · 32 pipe joints · Four in-line inspections per joint</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-md" id="openDemo">Open synthetic ILI/UT demo</button>
+      </div>
+      <section class="surface-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Can the first three inspections predict the fourth?</h2>
+            <p class="card-subtitle">For each joint, compare a hybrid model with reusing the last reading. The forecast spans two years.</p>
+          </div>
+          <a class="btn btn-secondary btn-md" href="/api/corrosion/ili.csv" download="ili.csv">Sample CSV</a>
+        </div>
+        <div class="card-body">
+          <p>We estimate minimum wall thickness by subtracting the deepest reported defect from the nominal wall thickness.
+            The deepest defect can change between inspections. These estimates cannot establish safe service life.</p>
+          <p class="card-subtitle">Adapted from <a href="https://doi.org/10.17632/c2h2jf5c54.1" target="_blank" rel="noopener">Yarveisy, Khan &amp; Abbassi (2021)</a>
+            · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
+          <div style="margin-top:16px;">
+            ${result ? '<button type="button" class="btn btn-secondary btn-md" id="saveForecasts">Export predictions</button>' :
+              `<button type="button" class="btn btn-primary btn-md" id="evalSample" ${co.evaluating ? 'disabled' : ''}>
+                ${co.evaluating ? 'Evaluating joints…' : 'Evaluate ILI sample'}</button>`}
+          </div>
+        </div>
+      </section>
+      ${co.evaluationError ? `<div class="alert" data-tone="danger">${esc(co.evaluationError)}</div>` : ''}
+      ${result ? `
+        <section class="surface-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Forecast errors at the fourth inspection</h2>
+              <p class="card-subtitle">Lower is better · Constant prior of ${result.prior_mm_per_year} mm/year · One forecast per joint</p>
+            </div>
+          </div>
+          <div class="table-scroll"><table class="data-table">
+            <thead><tr><th>Method</th><th class="num">MAE (mm)</th><th class="num">RMSE (mm)</th></tr></thead>
+            <tbody>
+              <tr><td>Hybrid model</td><td class="num">${result.mae_mm.toFixed(4)}</td><td class="num">${result.rmse_mm.toFixed(4)}</td></tr>
+              <tr><td>Last reading</td><td class="num">${result.persistence_mae_mm.toFixed(4)}</td><td class="num">${result.persistence_rmse_mm.toFixed(4)}</td></tr>
+            </tbody>
+          </table></div>
+        </section>
+        <section class="surface-card">
+          <div class="card-header"><h2 class="card-title">Minimum wall thickness by joint (mm)</h2></div>
+          <div class="table-scroll"><table class="data-table">
+            <thead><tr><th>Joint</th><th class="num">Last reading</th><th class="num">Hybrid</th><th class="num">Observed</th><th class="num">Hybrid − observed</th></tr></thead>
+            <tbody>${result.forecasts.map(f => `<tr><td>${f.joint_id}</td>
+              ${[f.last_mm, f.predicted_mm, f.observed_mm, f.error_mm].map(v => `<td class="num">${v.toFixed(3)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table></div>
+        </section>` : ''}
+    `;
+    document.getElementById('openDemo').onclick = () => { co.sample = false; renderView(); };
+    if (result) {
+      document.getElementById('saveForecasts').onclick = () => {
+        const rows = result.forecasts;
+        const keys = Object.keys(rows[0]);
+        const lines = [keys.join(','), ...rows.map(row => keys.map(key => row[key]).join(','))];
+        downloadFile('ili-forecasts.csv', lines.join('\n'), 'text/csv');
+      };
+      return;
+    }
+    document.getElementById('evalSample').onclick = async () => {
+      co.evaluating = true;
+      co.evaluationError = null;
+      renderView();
+      try {
+        co.evaluation = await apiPost('/api/corrosion/evaluate');
+      } catch (err) {
+        co.evaluationError = err.message;
+      } finally {
+        co.evaluating = false;
+        if (state.view === 'corrosion' && co.sample) renderView();
+      }
+    };
+  }
+
   function renderCorrosion() {
     const co = state.corrosion;
+    if (co.sample) return renderInspections(co);
     const res = co.result;
 
     pageRoot.innerHTML = `
       <div class="page-head">
         <div>
           <h1 class="page-title">Corrosion integrity</h1>
-          <p class="page-subtitle">Hybrid physics-ML wall loss calibration (dh/dt = -CR_phys exp(g_theta)) fusing ILI and UT inspection data.</p>
+          <p class="page-subtitle">Synthetic ILI/UT demo · Illustrative lifetime and probability estimates</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-md" id="openSample">Back to ILI sample</button>
           ${res ? '<button type="button" class="btn btn-secondary btn-md" id="corrCsvBtn">Export CSV</button>' : ''}
           <button type="button" class="btn btn-primary btn-md" id="runCorrBtn" ${co.running ? 'disabled' : ''}>
             ${co.running ? 'Calibrating model...' : 'Run hybrid calibration'}
@@ -1109,6 +1807,7 @@
       }
     `;
 
+    document.getElementById('openSample').onclick = () => { co.sample = true; renderView(); };
     document.querySelectorAll('[data-mech]').forEach(btn => {
       btn.addEventListener('click', () => {
         co.mechanistic_model = btn.dataset.mech;
@@ -1311,6 +2010,7 @@
 
   function renderView() {
     switch (state.view) {
+      case 'builder': renderBuilder(); break;
       case 'pinn': renderPinn(); break;
       case 'planner': renderPlanner(); break;
       case 'cnn': renderCnn(); break;

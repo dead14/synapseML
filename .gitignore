@@ -5,6 +5,7 @@
 # Generated simulation outputs & model artifacts
 *.syn
 *.csv
+!/crates/synapse-corrosion/data/ili.csv
 
 # OS / Editor files
 .DS_Store

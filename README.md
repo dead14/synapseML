@@ -32,7 +32,7 @@ synapse-physics (public facade & prelude) + synapse-cli
 | `synapse-corrosion` | Hybrid Physics-ML pipeline corrosion (`dh/dt = -CR_phys * exp(g_θ(x))`), De Waard–Milliams CO₂ & constant baselines, ILI/UT data fusion, monotonicity constraints, remaining life & Monte Carlo PoF |
 | `synapse-physics` | Public facade (`synapse_physics::prelude::*`), PRD `CNN-F1` (52,138 params with microbatch accumulation & atomic checksummed save/resume), tiled CNN sweep, and scientific benchmarks |
 | `synapse-studio` | Arc-styled interactive web GUI (Arc `foundation.css`, inset screen shell, live SVG charts, light/dark + 6 accents) served by a zero-Python pure-Rust HTTP/JSON API |
-| `synapse-cli` | Standalone `synapse` CLI (`studio`, `doctor`, `verify-ad`, `plan-demo`, `cnn-train`, `benchmark`, `corrosion`) |
+| `synapse-cli` | Standalone `synapse` CLI (`studio`, `doctor`, `verify-ad`, `plan-demo`, `cnn-train`, `benchmark`, `corrosion`, `corrosion-eval`) |
 | `synapse-conformance` | Independent conformance & adversarial suite testing Propositions A/B/C, VAL-02/03/04, operator parity, microbatch accumulation, resume equivalence, and 10 adversarial witness mutations |
 
 ## Quick Commands
@@ -59,10 +59,15 @@ cargo run --release -p synapse-cli -- cnn-train --effective-batch 32 --microbatc
 # 6. Run all scientific PINN & hybrid benchmarks (Decay, Harmonic, Poisson, Heat, VAL-02, Inverse Heat, Corrosion)
 cargo run --release -p synapse-cli -- benchmark --name all
 
-# 7. Run Hybrid Corrosion Growth & Remaining Life assessment with CSV export
+# 7. Run the synthetic corrosion and remaining life demo
 cargo run --release -p synapse-cli -- corrosion --initial-thickness 12.7 --min-thickness 6.0 --export corrosion.csv
+
+# 8. Predict the last inspection of each joint in the bundled ILI sample
+cargo run --release -p synapse-cli -- corrosion-eval --export forecasts.csv
 ```
+
+In Studio, open **Corrosion integrity** and click **Evaluate ILI sample**. The model fits three inspections per joint and compares its forecast for the fourth with the last reading. For your own histories, use `corrosion-eval --input inspections.csv`. See the [CSV format, data preparation and measured errors](crates/synapse-corrosion/data/README.md).
 
 ## License
 
-Dual-licensed under `MIT OR Apache-2.0`.
+Code is dual-licensed under `MIT OR Apache-2.0`. The derived ILI dataset is adapted from [Yarveisy, Khan and Abbassi (2021)](https://doi.org/10.17632/c2h2jf5c54.1) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

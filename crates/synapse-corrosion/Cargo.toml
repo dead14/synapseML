@@ -6,6 +6,7 @@ license.workspace = true
 description = "Physics-informed hybrid corrosion growth, material degradation, and remaining life assessment module for Synapse Physics"
 
 [dependencies]
+csv = "1.4"
 serde.workspace = true
 serde_json.workspace = true
 synapse-core.workspace = true

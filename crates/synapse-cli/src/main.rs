@@ -4,6 +4,7 @@ use std::env;
 use std::thread;
 
 use synapse_core::numdiff;
+use synapse_corrosion::inspection;
 use synapse_physics::benchmarks;
 use synapse_physics::prelude::*;
 
@@ -55,7 +56,21 @@ enum Commands {
         #[arg(short, long, default_value_t = false)]
         verbose: bool,
     },
-    /// Run Hybrid Physics-ML pipeline corrosion growth and remaining life assessment
+    /// Evaluate the latest inspection per joint on the bundled ILI sample or a CSV file
+    CorrosionEval {
+        /// CSV columns: joint_id,time_years,source,thickness_mm[,std_dev_mm]
+        #[arg(long)]
+        input: Option<String>,
+        #[arg(long)]
+        joint_id: Option<u64>,
+        /// Constant prior in mm/year
+        #[arg(long, default_value_t = inspection::DEFAULT_PRIOR)]
+        prior_rate: f64,
+        /// Write one forecast per joint to a new CSV
+        #[arg(long)]
+        export: Option<String>,
+    },
+    /// Run a synthetic hybrid pipeline corrosion and remaining life demo
     Corrosion {
         #[arg(long, default_value_t = 12.7)]
         initial_thickness: f64,
@@ -438,6 +453,35 @@ fn run_benchmarks(choice: BenchmarkChoice, verbose: bool) -> Result<()> {
     Ok(())
 }
 
+fn run_corrosion_eval(
+    input: Option<String>,
+    joint_id: Option<u64>,
+    prior_rate: f64,
+    export: Option<String>,
+) -> Result<()> {
+    let csv = input.as_deref().map(std::fs::read_to_string).transpose()?;
+    let data = csv.as_deref().unwrap_or(inspection::ILI_SAMPLE);
+    let source = input.as_deref().unwrap_or(
+        "ILI sample, derived joint minima, Yarveisy et al. (2021), doi:10.17632/c2h2jf5c54.1 (CC BY 4.0)",
+    );
+    println!("Inspection data: {source}");
+    let result = inspection::evaluate_csv(data, prior_rate, joint_id)?;
+    println!("Latest observation held out for {} joints | prior {:.4} mm/yr",
+        result.forecasts.len(), result.prior_mm_per_year);
+    println!("Hybrid       MAE {:.5} mm | RMSE {:.5} mm", result.mae_mm, result.rmse_mm);
+    println!("Last reading MAE {:.5} mm | RMSE {:.5} mm",
+        result.persistence_mae_mm, result.persistence_rmse_mm);
+    if let [f] = result.forecasts.as_slice() {
+        println!("Joint {} at t={} yr | predicted {:.4} mm | observed {:.4} mm",
+            f.joint_id, f.test_time_years, f.predicted_mm, f.observed_mm);
+    }
+    if let Some(path) = export {
+        result.write_csv(std::fs::File::create_new(&path)?)?;
+        println!("Forecasts written to {path}");
+    }
+    Ok(())
+}
+
 fn run_corrosion(
     initial_thickness: f64,
     min_thickness: f64,
@@ -465,7 +509,7 @@ fn run_corrosion(
 
     let (_model, report) = HybridCorrosionModel::fit(&mech, cond, &inspections, cfg)?;
 
-    println!("=== Synapse Corrosion: Hybrid Physics-ML Integrity Assessment ===");
+    println!("=== Synapse Corrosion: synthetic ILI/UT demo ===");
     println!("  Initial Thickness     : {:.2} mm", report.initial_thickness_mm);
     println!("  Min Allowable         : {:.2} mm", report.min_allowable_thickness_mm);
     println!("  Mechanistic Prior CR  : {:.4} mm/yr", report.mechanistic_rate_mm_per_year);
@@ -505,6 +549,12 @@ fn main() {
             manifest,
         } => run_cnn_train(effective_batch, microbatch, tile_rows, steps, manifest),
         Commands::Benchmark { name, verbose } => run_benchmarks(name, verbose),
+        Commands::CorrosionEval {
+            input,
+            joint_id,
+            prior_rate,
+            export,
+        } => run_corrosion_eval(input, joint_id, prior_rate, export),
         Commands::Corrosion {
             initial_thickness,
             min_thickness,

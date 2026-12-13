@@ -2,7 +2,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 
-use crate::api;
+use crate::{api, builder};
+use synapse_corrosion::inspection;
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const FOUNDATION_CSS: &str = include_str!("../assets/foundation.css");
@@ -138,11 +139,45 @@ fn handle_connection(mut stream: TcpStream) -> std::io::Result<()> {
                 Err(msg) => write_error(&mut stream, "400 Bad Request", &msg),
             }
         }
+        ("GET", "/api/corrosion/ili.csv") => write_response(
+            &mut stream, "200 OK", "text/csv; charset=utf-8", inspection::ILI_SAMPLE.as_bytes(),
+        ),
+        ("POST", "/api/corrosion/evaluate") => {
+            // The sample, seed and prior are fixed for this comparison.
+            static SAMPLE: std::sync::OnceLock<synapse_core::Result<inspection::Evaluation>> =
+                std::sync::OnceLock::new();
+            match SAMPLE.get_or_init(|| {
+                inspection::evaluate_csv(inspection::ILI_SAMPLE, inspection::DEFAULT_PRIOR, None)
+            }) {
+                Ok(result) => write_json(&mut stream, result),
+                Err(err) => write_error(&mut stream, "500 Internal Server Error", &err.to_string()),
+            }
+        }
         ("POST", "/api/corrosion/run") => {
             let req: api::CorrosionRunRequest = serde_json::from_slice(&body).unwrap_or(
                 serde_json::from_str("{}").unwrap(),
             );
             match api::handle_corrosion_run(req) {
+                Ok(resp) => write_json(&mut stream, &resp),
+                Err(msg) => write_error(&mut stream, "400 Bad Request", &msg),
+            }
+        }
+        ("POST", "/api/builder/train") => {
+            let req: builder::CustomTrainRequest = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(e) => return write_error(&mut stream, "400 Bad Request", &format!("Invalid JSON: {e}")),
+            };
+            match builder::handle_custom_train(req) {
+                Ok(resp) => write_json(&mut stream, &resp),
+                Err(msg) => write_error(&mut stream, "400 Bad Request", &msg),
+            }
+        }
+        ("POST", "/api/builder/predict") => {
+            let req: builder::CustomPredictRequest = match serde_json::from_slice(&body) {
+                Ok(r) => r,
+                Err(e) => return write_error(&mut stream, "400 Bad Request", &format!("Invalid JSON: {e}")),
+            };
+            match builder::handle_custom_predict(req) {
                 Ok(resp) => write_json(&mut stream, &resp),
                 Err(msg) => write_error(&mut stream, "400 Bad Request", &msg),
             }
