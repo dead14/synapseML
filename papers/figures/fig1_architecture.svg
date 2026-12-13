@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 285" width="760" height="285">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <style>
+      .box { fill: #ffffff; stroke: #334155; stroke-width: 1.2; rx: 5; }
+      .tcb { fill: #f0f9ff; stroke: #0f766e; stroke-width: 1.6; rx: 5; }
+      .domain { fill: #f8fafc; stroke: #0f172a; stroke-width: 1.6; rx: 5; }
+      .testbox { fill: #fefce8; stroke: #a16207; stroke-width: 1.2; stroke-dasharray: 4 3; rx: 5; }
+      .title { font: 600 11px Inter, 'Segoe UI', Arial, sans-serif; fill: #0f172a; text-anchor: middle; }
+      .sub { font: 400 9.2px Inter, 'Segoe UI', Arial, sans-serif; fill: #475569; text-anchor: middle; }
+      .lbl { font: 600 9.5px Inter, 'Segoe UI', Arial, sans-serif; fill: #0f766e; }
+      .edge { fill: none; stroke: #475569; stroke-width: 1.1; marker-end: url(#arr); }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="760" height="285" fill="#ffffff"/>
+
+  <!-- Top Layer: Public Interfaces -->
+  <rect class="box" x="150" y="12" width="210" height="40"/>
+  <text class="title" x="255" y="29">synapse-physics (Public Facade)</text>
+  <text class="sub" x="255" y="43">prelude, benchmarks, CNN-F1</text>
+
+  <rect class="box" x="395" y="12" width="165" height="40"/>
+  <text class="title" x="477" y="29">synapse-studio &amp; cli</text>
+  <text class="sub" x="477" y="43">Arc GUI, expr AST, doctor</text>
+
+  <rect class="testbox" x="585" y="12" width="162" height="40"/>
+  <text class="title" x="666" y="29">synapse-conformance</text>
+  <text class="sub" x="666" y="43">12 gate tests (42 total)</text>
+
+  <!-- Mid Layer 1: Application Engines -->
+  <rect class="box" x="16" y="88" width="150" height="44"/>
+  <text class="title" x="91" y="106">synapse-pinn</text>
+  <text class="sub" x="91" y="121">Composite loss, RAR, L-BFGS</text>
+
+  <rect class="box" x="180" y="88" width="156" height="44"/>
+  <text class="title" x="258" y="106">synapse-corrosion</text>
+  <text class="sub" x="258" y="121">Hybrid CR, ILI/UT, RUL/PoF</text>
+
+  <rect class="box" x="352" y="88" width="176" height="44"/>
+  <text class="title" x="440" y="106">synapse-runtime</text>
+  <text class="sub" x="440" y="121">JointPlanner, StorageRegistry</text>
+
+  <rect class="box" x="544" y="88" width="198" height="44"/>
+  <text class="title" x="643" y="106">synapse-cpu (Backend Adapter)</text>
+  <text class="sub" x="643" y="121">Tiled Conv2D, BudgetedAllocator</text>
+
+  <!-- Mid Layer 2: Core Math, AD, Verifier, Tensor -->
+  <rect class="box" x="16" y="164" width="164" height="44"/>
+  <text class="title" x="98" y="182">synapse-equations &amp; nn/optim</text>
+  <text class="sub" x="98" y="197">Domains, LHS, MLP, Adam, L-BFGS</text>
+
+  <rect class="box" x="194" y="164" width="160" height="44"/>
+  <text class="title" x="274" y="182">synapse-autodiff</text>
+  <text class="sub" x="274" y="197">Dual, Jet2, Tape, DiffJet2, VAL-03</text>
+
+  <!-- Trusted Computing Base Highlight -->
+  <rect x="366" y="154" width="178" height="62" rx="7" fill="none" stroke="#0f766e" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text class="lbl" x="372" y="165">Trusted Verifier Boundary</text>
+  <rect class="tcb" x="374" y="170" width="162" height="40"/>
+  <text class="title" x="455" y="187">synapse-verify</text>
+  <text class="sub" x="455" y="201">Independent witness checker</text>
+
+  <rect class="box" x="558" y="164" width="184" height="44"/>
+  <text class="title" x="650" y="182">synapse-tensor &amp; core</text>
+  <text class="sub" x="650" y="197">Views, StorageId dedup, linalg</text>
+
+  <!-- Bottom Authoritative Domain Layer -->
+  <rect class="domain" x="170" y="234" width="420" height="40"/>
+  <text class="title" x="380" y="251">synapse-contracts (Zero Internal Dependencies: ports → plan → ir → types)</text>
+  <text class="sub" x="380" y="265">Checked Shape, MemoryBudget, IrGraph, DerivativeRequest, AllocationWitness, TrustedKernelRegistry</text>
+
+  <!-- Arrows -->
+  <path class="edge" d="M 210 52 L 105 88"/>
+  <path class="edge" d="M 255 52 L 258 88"/>
+  <path class="edge" d="M 310 52 L 420 88"/>
+  <path class="edge" d="M 477 52 L 455 88"/>
+  <path class="edge" d="M 520 52 L 620 88"/>
+  <path class="edge" d="M 91 132 L 91 164"/>
+  <path class="edge" d="M 240 132 L 145 164"/>
+  <path class="edge" d="M 274 132 L 274 164"/>
+  <path class="edge" d="M 405 132 L 325 164"/>
+  <path class="edge" d="M 445 132 L 455 170"/>
+  <path class="edge" d="M 566 132 L 566 146 L 551 146 L 551 234"/>
+  <path class="edge" d="M 274 208 L 315 234"/>
+  <path class="edge" d="M 455 210 L 420 234"/>
+  <path class="edge" d="M 635 208 L 510 234"/>
+</svg>

@@ -1,0 +1,152 @@
+\documentclass[twocolumn,10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[margin=16mm,top=19mm,bottom=19mm]{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+
+\definecolor{tealaccent}{HTML}{0F766E}
+\hypersetup{colorlinks=true, linkcolor=tealaccent, citecolor=tealaccent, urlcolor=tealaccent}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{\small SynapseML: memory-budgeted Rust physics-informed ML}}
+\fancyhead[R]{\textit{\small Research manuscript}}
+\fancyfoot[C]{\small\thepage}
+
+\title{\textbf{SynapseML: A memory-budgeted Rust framework for verified execution scheduling, mixed-mode higher-order automatic differentiation, and physics-informed machine learning}}
+
+\author{
+  \textbf{Muhammad Nur Rizki Fadillah}\\
+  \textit{Independent Researcher, Synapse Physics Project}\\
+  \texttt{https://github.com/dead14/synapseML}
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Scientific machine learning frameworks commonly rely on Python runtimes, implicit dynamic allocators, and first-order reverse-mode automatic differentiation (AD) that must be nested to evaluate partial differential equation (PDE) residuals. On resource-constrained workstations (8~GB host RAM), training physics-informed neural networks (PINNs) and convolutional models routinely encounters silent memory growth, unverified kernel workspace spikes, or broken higher-order derivative graphs. This paper presents \textbf{SynapseML}, a 16-crate modular Rust framework unifying deep learning, memory-budgeted execution planning, independent witness verification, and physics-informed scientific computing in a single standalone binary with zero Python runtime dependency. Three coupled mechanisms define its design: (i)~a mixed-mode higher-order AD engine (\texttt{DiffJet2} lifted over an arena-based Wengert reverse \texttt{Tape}) computing exact mixed derivatives $\partial/\partial\theta(\partial^2 u_\theta/\partial x^2)$ in one reverse sweep; (ii)~a proof-carrying memory-budgeted runtime separating untrusted joint tile-and-checkpoint planning from a minimal trusted verifier (\texttt{synapse-verify}) bound to a trusted kernel registry; and (iii)~an integrated scientific-to-engineering workflow comprising a differentiable formula AST compiler, Fisher identifiability diagnostics, and a positive-rate hybrid corrosion model. Across 42 automated tests, \texttt{DiffJet2} achieves $4.44\times 10^{-16}$ absolute error on the non-zero-residual VAL-03 analytic oracle and $4.40\times 10^{-11}$ maximum gradient error on 105-parameter PDE networks. Six analytical ODE/PDE benchmarks converge to $3.45\times 10^{-5}$--$7.26\times 10^{-3}$ relative $L_2$ error ($R^2 \ge 0.9999$), and inverse heat identification recovers diffusivity within $0.26\%$. Native Rust memory sweeps reduce FP32 Conv2D im2col workspace by $39.0\times$ ($26.74\to 0.69$~MiB) and 32-layer FP64 MLP activations by $3.00\times$ with zero numerical drift, while the exact planner agrees with Bellman--Ford across 192/192 instances and rejects 10/10 adversarial witness mutations. On 32 stratified girth welds from an open public pipeline in-line inspection (ILI) dataset (Yarveisy et al., 2021), temporal holdout evaluation quantifies why monotonic physics constraints attain sub-0.06~mm accuracy on actively thinning welds while incurring higher cohort MAE ($0.434$~mm vs.\ $0.241$~mm carry-forward) when field inspection noise induces apparent wall thickening.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Physics-informed neural networks; Higher-order automatic differentiation; Memory-budgeted ML runtime; Proof-carrying schedule witness; Joint tiling and checkpointing; Rust scientific computing; Pipeline corrosion modeling.
+
+\section{Introduction}
+Physics-informed machine learning (PIML) embeds governing differential equations, boundary conditions, and conservation laws directly into neural network training objectives~\cite{raissi2019,karniadakis2021}. While Python-based libraries such as DeepXDE~\cite{lu2021}, PyTorch~\cite{paszke2019}, and JAX~\cite{bradbury2018} dominate research prototyping, executing reproducible scientific workflows on constrained engineering workstations (8~GB host RAM, CPU-first) exposes three structural engineering bottlenecks: (1)~nested reverse-mode AD overhead or first-order AD limitations in existing Rust ML libraries~\cite{burn2025}; (2)~unbounded operator workspace spikes that invalidate memory estimates during training~\cite{chen2016,jain2020}; and (3)~uncritical evaluation of degradation models on field inspection data containing non-monotonic measurement noise~\cite{zhang2014,dann2018}.
+
+\subsection{Positioning and Novel Contributions}
+Individual techniques such as forward/reverse AD, im2col tiling, activation checkpointing, and proof-carrying code~\cite{necula1997} are established prior art. The contribution of SynapseML lies in their contractual unification and independent verification across four falsifiable pillars:
+\begin{enumerate}
+  \item \textbf{Mixed-mode higher-order AD in safe Rust:} \texttt{DiffJet2} over a flat arena Wengert \texttt{Tape} computes exact $\partial/\partial\theta(\partial^2 u_\theta/\partial x^2)$ in one reverse pass ($4.44\times 10^{-16}$ error on VAL-03).
+  \item \textbf{Isolated proof-carrying schedule verification:} \texttt{synapse-verify} depends strictly on \texttt{synapse-contracts}, reads workspace bounds from \texttt{TrustedKernelRegistry}, recomputes peak memory across every event, and rejects 10/10 adversarial witness mutations.
+  \item \textbf{Joint workspace-tiling and rematerialization scheduling:} Demonstrated analytically via a 5-node DAG counterexample (cost 14/peak 16 vs.\ greedy cost 20/peak 19), cross-checked over 192 Dijkstra/Bellman--Ford cases, and backed by native Rust Conv2D tiling ($39.0\times$) and 32-layer MLP checkpointing ($3.00\times$).
+  \item \textbf{End-to-end zero-Python scientific-to-industrial pipeline:} Combines a differentiable formula AST compiler, Fisher identifiability gating (VAL-04), positive-rate hybrid corrosion calibration on open public ILI data~\cite{yarveisy2021}, and an embedded Arc-styled GUI (\texttt{synapse-studio}).
+\end{enumerate}
+
+\section{Software Architecture and Clean Contracts}
+SynapseML comprises 16 modular Cargo crates with strictly acyclic dependencies flowing downward to \texttt{synapse-contracts} (\texttt{ports $\to$ plan $\to$ ir $\to$ types}). \texttt{synapse-verify} imports only \texttt{synapse-contracts}; \texttt{synapse-runtime} remains backend-agnostic; and \texttt{synapse-conformance} is isolated outside production dependencies. In \texttt{synapse-tensor}, checked shape arithmetic prevents allocation overflows, zero-copy views deduplicate backing memory by generational \texttt{StorageId}, and in-place mutation requires exclusive ownership. \texttt{StorageRegistry} tracks \texttt{Active}, \texttt{PendingCompletion(fence\_id)}, and \texttt{Reusable} states so buffers cannot be reused prior to fence completion.
+
+\section{Mixed-Mode Higher-Order Automatic Differentiation}
+For a PDE residual such as 1D heat diffusion,
+\begin{equation}
+  r_\theta(x, t) = \frac{\partial u_\theta}{\partial t} - \alpha \frac{\partial^2 u_\theta}{\partial x^2} = 0,
+  \label{eq:heat}
+\end{equation}
+training minimizes the composite objective
+\begin{equation}
+  \mathcal{L}(\theta) = \lambda_r \mathcal{L}_{\mathrm{phys}} + \lambda_b \mathcal{L}_{\mathrm{BC}} + \lambda_0 \mathcal{L}_{\mathrm{IC}} + \lambda_d \mathcal{L}_{\mathrm{data}}.
+  \label{eq:loss}
+\end{equation}
+\texttt{DiffJet2} propagates $(v, d_1, d_2) \in \texttt{Var}^3$ along a seeded coordinate axis $s$. For smooth activation $\sigma(z)$,
+\begin{equation}
+  y = \sigma(z), \quad y' = \sigma'(z)z', \quad y'' = \sigma''(z)(z')^2 + \sigma'(z)z'',
+  \label{eq:jet2}
+\end{equation}
+recording every intermediate onto a reusable flat Wengert arena \texttt{Tape}. One reverse sweep computes exact $\nabla_\theta \mathcal{L}$ including $\partial/\partial\theta(\partial^2 u_\theta/\partial x^2)$.
+
+To prevent trivial zero-residual passes from masking broken derivative graphs, VAL-03 evaluates
+\begin{equation}
+  u_\theta(x, t) = a e^{-dt}\sin(bx + c) + e x^2 t,
+  \label{eq:val03}
+\end{equation}
+with exact residual $r = a e^{-dt}(\nu b^2 - d)\sin(bx+c) + e(x^2 - 2\nu t)$ and exact gradient
+\begin{equation}
+  \frac{\partial r}{\partial b} = a e^{-dt}\left[2\nu b\sin(bx+c) + (\nu b^2 - d)x\cos(bx+c)\right].
+  \label{eq:val03grad}
+\end{equation}
+For inverse problems, physical scaling ($x=L\xi$, $t=T\tau$, $\tilde{\nu}=\nu T/L^2$) and local Fisher information
+\begin{equation}
+  I(\nu) = \sum_{i=1}^{M} \frac{(\partial u^*_i / \partial \nu)^2}{\sigma_i^2}
+  \label{eq:fisher}
+\end{equation}
+detect unidentifiable boundary/initial-time sensor designs prior to inference.
+
+\section{Memory-Budgeted Scheduling and Witness Verification}
+Peak managed memory over trace $\pi = (a_1,\dots,a_T)$ is computed instantaneously across unique active storage buffers, operator workspace, and reserve:
+\begin{equation}
+  M_{d,\mathrm{peak}}^\pi = \max_t \left(\sum_{s\in S_d} r_{s,d}(t)b_{s,d} + W_d(t) + R_d\right) \le B_d.
+  \label{eq:mem}
+\end{equation}
+Tiled Conv2D reduces im2col scratch to $M_{\mathrm{col,tile}} = s\,T_r\,W_o\,k_h k_w C_{\mathrm{in}}$, while checkpointing an $L$-layer MLP every $k$ layers reduces activation memory to $O(A(L/k + k))$~\cite{chen2016}. Microbatch accumulation weights chunk $j$ by $n_j/N$, preserving exact full-batch gradients.
+
+\paragraph{Proposition A (Managed Budget Safety).} Under fixed shapes and exact \texttt{TrustedKernelRegistry} workspace contracts, any trace accepted by \texttt{synapse-verify} satisfies $M_{d,\mathrm{peak}}^\pi \le B_d$ by induction over events.
+\paragraph{Proposition B (Rematerialization Equivalence).} For pure deterministic operators with immutable step parameters, legal rematerialization preserves exact outputs and gradients.
+\paragraph{Proposition C (Finite-Catalog Oracle Optimality).} On serial DAGs with non-negative costs, Dijkstra's algorithm yields the minimum-cost legal schedule, cross-checked by Bellman--Ford.
+
+\section{Verification and Numerical Experiments}
+All 42 automated unit, validation, and conformance tests pass under \texttt{cargo test --workspace --release} (\texttt{rustc 1.99.1}, Windows x86-64, 4 logical CPUs). On VAL-03 ($\theta=(1.2,2.1,0.3,0.7,0.1)$, $\nu=0.4$, mean $r^2=0.5230$), \texttt{DiffJet2} achieves $4.441\times 10^{-16}$ absolute error; 105-parameter MLP PDE gradients match central finite differences within $4.397\times 10^{-11}$.
+
+\begin{table*}[t]
+\centering
+\caption{Verified accuracy of SynapseML PINN benchmarks against closed-form analytical solutions.}
+\label{tab:pinn}
+\begin{tabular}{llrrrrr}
+\toprule
+Benchmark & Equation & Rel.\ $L_2$ & RMSE & Max Abs Err & $R^2$ & Time (s) \\
+\midrule
+Exponential Decay ODE & $u_t + 1.5u = 0$ & $3.45\times 10^{-5}$ & $1.42\times 10^{-5}$ & $2.41\times 10^{-5}$ & $1.000000$ & 4.03 \\
+1D Poisson PDE & $-u_{xx} = \pi^2\sin(\pi x)$ & $7.37\times 10^{-5}$ & $5.19\times 10^{-5}$ & $1.01\times 10^{-4}$ & $1.000000$ & 4.73 \\
+Harmonic Oscillator & $u_{tt} + 4u = 0$ & $9.73\times 10^{-5}$ & $6.92\times 10^{-5}$ & $1.75\times 10^{-4}$ & $1.000000$ & 15.26 \\
+1D Heat PDE ($\alpha=0.1$) & $u_t - 0.1 u_{xx} = 0$ & $4.38\times 10^{-3}$ & $2.01\times 10^{-3}$ & $5.86\times 10^{-3}$ & $0.999935$ & 44.73 \\
+PRD VAL-02 Heat ($\nu=0.4$) & $u_t - 0.4 u_{xx} = 0$ & $7.26\times 10^{-3}$ & $1.87\times 10^{-3}$ & $6.22\times 10^{-3}$ & $0.999915$ & 57.12 \\
+Inverse Heat PDE & $\alpha_0=0.35\to 0.09974$ (0.26\%) & $5.48\times 10^{-3}$ & $2.52\times 10^{-3}$ & $8.38\times 10^{-3}$ & $0.999898$ & 26.60 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+In native Rust memory sweeps, 4-row Conv2D tiling on $[1,160,160,16]$ cuts workspace $39.0\times$ ($26.7363\to 0.6855$~MiB) and payload $5.12\times$ ($31.3815\to 6.1306$~MiB) with $0.000$ error; 32-layer FP64 MLP checkpointing at $k=6$ cuts activations $3.00\times$ ($0.5156\to 0.1719$~MiB) with $0.000$ gradient error; \texttt{CNN-F1} (52,138 params) verifies microbatch parity ($<2\times 10^{-5}$) and bit-identical checkpoint resume. Joint planning attains cost 14/peak 16 vs.\ fastest-kernel-first cost 20/peak 19, achieves 0 disagreements across 192 Dijkstra/Bellman--Ford instances, and rejects 10/10 adversarial witness mutations.
+
+\section{Corrosion Evaluation on Open Public ILI Data}
+Pipeline wall evolution is modeled via
+\begin{equation}
+  \frac{\mathrm{d}h(t)}{\mathrm{d}t} = -CR_{\mathrm{phys}}(\mathbf{x})\exp(g_\phi(t, \mathbf{x})), \quad CR_\theta > 0,
+  \label{eq:corr}
+\end{equation}
+evaluated on 32 stratified girth welds derived from the CC BY 4.0 Mendeley Data cohort of Yarveisy et al.\ (2021)~\cite{yarveisy2021} across four ILI runs (elapsed 0, 2, 4, 6 years; year 6 held out). Aggregate cohort errors are MAE $0.43442$~mm / RMSE $0.55610$~mm for the monotonic hybrid model versus MAE $0.24125$~mm / RMSE $0.34001$~mm for carry-forward. Per-joint stratification explains the gap: on genuinely thinning welds, hybrid predictions reach sub-$0.06$~mm accuracy (joint 5810: $-0.0025$~mm; joint 10209: $-0.0121$~mm; joint 750: $+0.0520$~mm), whereas welds with apparent upward jumps from MFL sizing noise (e.g., joint 13455: $4.03\to 4.83$~mm) incur large negative residuals because $\mathrm{d}h/\mathrm{d}t \le 0$ forbids non-physical thickening.
+
+\section{Conclusion}
+SynapseML unifies mixed-mode higher-order AD, isolated proof-carrying memory scheduling, deep learning, and interactive scientific modeling in a standalone Rust workspace, delivering verified numerical precision and transparent field diagnostics without Python runtime dependencies.
+
+\begin{thebibliography}{99}
+\bibitem{raissi2019} M.~Raissi, P.~Perdikaris, G.E.~Karniadakis, Physics-informed neural networks, \textit{J.\ Comput.\ Phys.} 378 (2019) 686--707.
+\bibitem{karniadakis2021} G.E.~Karniadakis et al., Physics-informed machine learning, \textit{Nat.\ Rev.\ Phys.} 3 (2021) 422--440.
+\bibitem{lu2021} L.~Lu et al., DeepXDE: A deep learning library for solving differential equations, \textit{SIAM Rev.} 63 (2021) 208--228.
+\bibitem{paszke2019} A.~Paszke et al., PyTorch, \textit{NeurIPS} 32 (2019) 8024--8035.
+\bibitem{bradbury2018} J.~Bradbury et al., JAX: Composable transformations of Python+NumPy programs (2018).
+\bibitem{burn2025} Burn Contributors, Burn Project Architecture Documentation (2025).
+\bibitem{chen2016} T.~Chen et al., Training deep nets with sublinear memory cost, arXiv:1604.06174 (2016).
+\bibitem{jain2020} P.~Jain et al., Checkmate: Breaking the memory wall with optimal tensor rematerialization, \textit{MLSys} 2 (2020) 497--511.
+\bibitem{necula1997} G.C.~Necula, Proof-carrying code, \textit{ACM POPL} (1997) 106--119.
+\bibitem{zhang2014} S.~Zhang, W.~Zhou, Bayesian dynamic linear model for growth of corrosion defects on energy pipelines, \textit{Reliab.\ Eng.\ Syst.\ Saf.} 128 (2014) 24--31.
+\bibitem{dann2018} M.R.~Dann, L.~Huyse, The effect of inspection sizing uncertainty on maximum corrosion growth, \textit{Struct.\ Saf.} 70 (2018) 71--81.
+\bibitem{yarveisy2021} R.~Yarveisy, F.~Khan, R.~Abbassi, Dataset for cross-country pipeline inspection data analysis, Mendeley Data V1 (2021), doi:10.17632/c2h2jf5c54.1.
+\end{thebibliography}
+
+\end{document}
