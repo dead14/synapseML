@@ -1,0 +1,11 @@
+[package]
+name = "synapse-equations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Domains, collocation sampling, boundary/initial conditions, and ODE/PDE problem abstractions for Synapse Physics"
+
+[dependencies]
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-nn.workspace = true

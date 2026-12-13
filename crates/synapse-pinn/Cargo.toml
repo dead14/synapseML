@@ -1,0 +1,15 @@
+[package]
+name = "synapse-pinn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Physics-Informed Neural Network (PINN) solver with composite losses, Adam + L-BFGS optimization, adaptive sampling, and inverse modeling"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-nn.workspace = true
+synapse-optim.workspace = true
+synapse-equations.workspace = true

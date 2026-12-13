@@ -1,0 +1,9 @@
+[package]
+name = "synapse-autodiff"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Forward-mode, reverse-mode, and mixed-mode higher-order automatic differentiation engine for Synapse Physics"
+
+[dependencies]
+synapse-core.workspace = true

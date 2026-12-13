@@ -1,0 +1,15 @@
+[package]
+name = "synapse-physics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Synapse Physics: Extensible Rust framework for Physics-Informed Machine Learning and scientific computing"
+
+[dependencies]
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-nn.workspace = true
+synapse-optim.workspace = true
+synapse-equations.workspace = true
+synapse-pinn.workspace = true
+synapse-corrosion.workspace = true

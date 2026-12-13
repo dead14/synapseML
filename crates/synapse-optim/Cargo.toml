@@ -1,0 +1,9 @@
+[package]
+name = "synapse-optim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "First-order and quasi-Newton optimizers (SGD, Adam, L-BFGS) for Synapse Physics"
+
+[dependencies]
+synapse-core.workspace = true

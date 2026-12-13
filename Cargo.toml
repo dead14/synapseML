@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/synapse-core",
+    "crates/synapse-autodiff",
+    "crates/synapse-nn",
+    "crates/synapse-optim",
+    "crates/synapse-equations",
+    "crates/synapse-pinn",
+    "crates/synapse-corrosion",
+    "crates/synapse-physics",
+    "crates/synapse-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Synapse Physics Contributors"]
+license = "MIT OR Apache-2.0"
+description = "An extensible Rust framework for Physics-Informed Machine Learning and scientific computing"
+repository = "https://github.com/dead14/synapseML"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+
+synapse-core = { path = "crates/synapse-core" }
+synapse-autodiff = { path = "crates/synapse-autodiff" }
+synapse-nn = { path = "crates/synapse-nn" }
+synapse-optim = { path = "crates/synapse-optim" }
+synapse-equations = { path = "crates/synapse-equations" }
+synapse-pinn = { path = "crates/synapse-pinn" }
+synapse-corrosion = { path = "crates/synapse-corrosion" }
+synapse-physics = { path = "crates/synapse-physics" }

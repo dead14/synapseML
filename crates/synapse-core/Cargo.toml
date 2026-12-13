@@ -1,0 +1,9 @@
+[package]
+name = "synapse-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core mathematical foundations, linear algebra, deterministic RNG, numerical differentiation, and validation metrics for Synapse Physics"
+
+[dependencies]
+serde.workspace = true

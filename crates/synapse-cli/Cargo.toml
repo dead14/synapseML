@@ -1,0 +1,18 @@
+[package]
+name = "synapse-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line interface for Synapse Physics benchmarks, gradient verification, and corrosion modeling"
+
+[[bin]]
+name = "synapse"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-nn.workspace = true
+synapse-corrosion.workspace = true
+synapse-physics.workspace = true

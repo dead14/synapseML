@@ -1,0 +1,12 @@
+[package]
+name = "synapse-nn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Physics-informed neural network architectures (MLP, activations, initialization, serialization) for Synapse Physics"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+synapse-core.workspace = true
+synapse-autodiff.workspace = true

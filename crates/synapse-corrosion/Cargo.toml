@@ -1,0 +1,14 @@
+[package]
+name = "synapse-corrosion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Physics-informed hybrid corrosion growth, material degradation, and remaining life assessment module for Synapse Physics"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-nn.workspace = true
+synapse-optim.workspace = true
