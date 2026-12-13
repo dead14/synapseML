@@ -3,7 +3,7 @@ name = "synapse-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Command-line interface for Synapse Physics benchmarks, gradient verification, and corrosion modeling"
+description = "Command-line interface for Synapse Rust ML & Physics (doctor, verify-ad, plan-demo, cnn-train, benchmark, corrosion)"
 
 [[bin]]
 name = "synapse"
@@ -12,6 +12,9 @@ path = "src/main.rs"
 [dependencies]
 clap.workspace = true
 synapse-core.workspace = true
+synapse-contracts.workspace = true
+synapse-cpu.workspace = true
+synapse-runtime.workspace = true
 synapse-autodiff.workspace = true
 synapse-nn.workspace = true
 synapse-corrosion.workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "synapse-conformance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Dedicated conformance & adversarial verification suite for Synapse Rust ML & Physics (never imported by production crates)"
+
+[dependencies]
+synapse-contracts.workspace = true
+synapse-tensor.workspace = true
+synapse-verify.workspace = true
+synapse-cpu.workspace = true
+synapse-runtime.workspace = true
+synapse-core.workspace = true
+synapse-autodiff.workspace = true
+synapse-equations.workspace = true
+synapse-physics.workspace = true

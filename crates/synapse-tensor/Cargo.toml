@@ -1,0 +1,9 @@
+[package]
+name = "synapse-tensor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Checked N-D tensors with zero-copy views, unique StorageId deduplication, broadcasting, and explicit mutation contracts"
+
+[dependencies]
+synapse-contracts.workspace = true

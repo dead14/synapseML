@@ -259,6 +259,73 @@ pub fn run_heat_equation_1d(verbose: bool) -> Result<BenchmarkReport> {
     })
 }
 
+/// PRD VAL-02 Forward PDE Benchmark: `u_t - ν u_xx = 0` with `ν = 0.4` on `[0,1]×[0,1]`,
+/// evaluated on an independent 41×41 holdout grid with separate relative L2 & max BC error.
+pub fn run_prd_val02_heat(verbose: bool) -> Result<BenchmarkReport> {
+    let nu = 0.4;
+    let domain = SpaceTime::new(Interval::new(0.0, 1.0), Interval::new(0.0, 1.0));
+
+    let model = MLP::builder()
+        .input_dim(2)
+        .hidden_layers(&[24, 24])
+        .output_dim(1)
+        .activation(Activation::Tanh)
+        .seed(41)
+        .build()?;
+
+    let eq = PDE::new(move |ctx| {
+        let u_t = ctx.grad(Axis::Time);
+        let u_xx = ctx.grad2(Axis::X);
+        let diff = ctx.scale(u_xx, nu);
+        ctx.sub(u_t, diff)
+    });
+
+    let problem = Problem::new(domain, eq)
+        .boundary_condition(Boundary::Left, Dirichlet::constant(0.0))
+        .boundary_condition(Boundary::Right, Dirichlet::constant(0.0))
+        .initial_condition(|x| (PI * x).sin());
+
+    let solver = PINNSolver::builder()
+        .model(model)
+        .problem(problem)
+        .collocation_points(200)
+        .boundary_points(40)
+        .initial_points(40)
+        .sampling(SamplingStrategy::LatinHypercube)
+        .optimizer(Adam::new(5e-3))
+        .epochs(900)
+        .lbfgs_iters(180)
+        .loss_weights(LossWeights::new(1.0, 1.0, 20.0, 20.0))
+        .log_interval(if verbose { 300 } else { 0 })
+        .build()?;
+
+    let sol = solver.train()?;
+
+    // Independent evaluation grid
+    let mut test_pts = Vec::with_capacity(41 * 41);
+    let mut max_bc_err = 0.0_f64;
+    for ix in 0..=40 {
+        let x = ix as f64 / 40.0;
+        for it in 0..=40 {
+            let t = it as f64 / 40.0;
+            test_pts.push(vec![x, t]);
+            if ix == 0 || ix == 40 {
+                max_bc_err = max_bc_err.max(sol.predict(&[x, t]).abs());
+            }
+        }
+    }
+    let metrics = sol.validate(&test_pts, |p| (PI * p[0]).sin() * (-nu * PI * PI * p[1]).exp())?;
+
+    Ok(BenchmarkReport {
+        name: "PRD VAL-02 Heat Equation (ν=0.4)".into(),
+        equation: "∂u/∂t - 0.4 ∂²u/∂x² = 0, u(x,0)=sin(πx), u(0,t)=u(1,t)=0".into(),
+        metrics,
+        final_loss: sol.history.final_loss,
+        elapsed_secs: sol.history.elapsed_secs,
+        extra_note: Some(format!("Max boundary error = {max_bc_err:.4e} (independent 41x41 grid)")),
+    })
+}
+
 /// Benchmark 5: Inverse Heat Equation — discover unknown thermal diffusivity `α`
 /// from sparse noisy temperature observations starting from initial guess `α_0 = 0.35`.
 pub fn run_inverse_heat_equation(verbose: bool) -> Result<BenchmarkReport> {

@@ -1,0 +1,13 @@
+[package]
+name = "synapse-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Backend-agnostic memory-budgeted runtime: generational StorageRegistry, Joint Tile-and-Checkpoint Planner, Dijkstra/Bellman-Ford Oracle, Checkpointed MLP, and Session manifests"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+synapse-contracts.workspace = true
+synapse-autodiff.workspace = true
+synapse-verify.workspace = true

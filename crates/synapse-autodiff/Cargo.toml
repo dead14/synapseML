@@ -7,3 +7,4 @@ description = "Forward-mode, reverse-mode, and mixed-mode higher-order automatic
 
 [dependencies]
 synapse-core.workspace = true
+synapse-contracts.workspace = true

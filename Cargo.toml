@@ -1,8 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/synapse-contracts",
+    "crates/synapse-tensor",
+    "crates/synapse-verify",
+    "crates/synapse-cpu",
     "crates/synapse-core",
     "crates/synapse-autodiff",
+    "crates/synapse-runtime",
     "crates/synapse-nn",
     "crates/synapse-optim",
     "crates/synapse-equations",
@@ -10,6 +15,7 @@ members = [
     "crates/synapse-corrosion",
     "crates/synapse-physics",
     "crates/synapse-cli",
+    "crates/synapse-conformance",
 ]
 
 [workspace.package]
@@ -17,7 +23,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["Synapse Physics Contributors"]
 license = "MIT OR Apache-2.0"
-description = "An extensible Rust framework for Physics-Informed Machine Learning and scientific computing"
+description = "Synapse Rust ML & Physics: Memory-budgeted scientific & deep learning framework with verified schedules and higher-order AD"
 repository = "https://github.com/dead14/synapseML"
 
 [workspace.dependencies]
@@ -25,8 +31,13 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 clap = { version = "4.5", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 
+synapse-contracts = { path = "crates/synapse-contracts" }
+synapse-tensor = { path = "crates/synapse-tensor" }
+synapse-verify = { path = "crates/synapse-verify" }
+synapse-cpu = { path = "crates/synapse-cpu" }
 synapse-core = { path = "crates/synapse-core" }
 synapse-autodiff = { path = "crates/synapse-autodiff" }
+synapse-runtime = { path = "crates/synapse-runtime" }
 synapse-nn = { path = "crates/synapse-nn" }
 synapse-optim = { path = "crates/synapse-optim" }
 synapse-equations = { path = "crates/synapse-equations" }

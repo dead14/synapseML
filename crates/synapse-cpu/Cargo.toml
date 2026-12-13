@@ -1,0 +1,9 @@
+[package]
+name = "synapse-cpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CPU reference & tiled kernels, budget-enforced allocator, and capability manifest for Synapse Rust ML"
+
+[dependencies]
+synapse-contracts.workspace = true

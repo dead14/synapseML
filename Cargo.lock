@@ -140,6 +140,7 @@ dependencies = [
 name = "synapse-autodiff"
 version = "0.1.0"
 dependencies = [
+ "synapse-contracts",
  "synapse-core",
 ]
 
@@ -149,10 +150,36 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "synapse-autodiff",
+ "synapse-contracts",
  "synapse-core",
  "synapse-corrosion",
+ "synapse-cpu",
  "synapse-nn",
  "synapse-physics",
+ "synapse-runtime",
+]
+
+[[package]]
+name = "synapse-conformance"
+version = "0.1.0"
+dependencies = [
+ "synapse-autodiff",
+ "synapse-contracts",
+ "synapse-core",
+ "synapse-cpu",
+ "synapse-equations",
+ "synapse-physics",
+ "synapse-runtime",
+ "synapse-tensor",
+ "synapse-verify",
+]
+
+[[package]]
+name = "synapse-contracts"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -172,6 +199,13 @@ dependencies = [
  "synapse-core",
  "synapse-nn",
  "synapse-optim",
+]
+
+[[package]]
+name = "synapse-cpu"
+version = "0.1.0"
+dependencies = [
+ "synapse-contracts",
 ]
 
 [[package]]
@@ -204,13 +238,20 @@ dependencies = [
 name = "synapse-physics"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "synapse-autodiff",
+ "synapse-contracts",
  "synapse-core",
  "synapse-corrosion",
+ "synapse-cpu",
  "synapse-equations",
  "synapse-nn",
  "synapse-optim",
  "synapse-pinn",
+ "synapse-runtime",
+ "synapse-tensor",
+ "synapse-verify",
 ]
 
 [[package]]
@@ -224,6 +265,31 @@ dependencies = [
  "synapse-equations",
  "synapse-nn",
  "synapse-optim",
+]
+
+[[package]]
+name = "synapse-runtime"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "synapse-autodiff",
+ "synapse-contracts",
+ "synapse-verify",
+]
+
+[[package]]
+name = "synapse-tensor"
+version = "0.1.0"
+dependencies = [
+ "synapse-contracts",
+]
+
+[[package]]
+name = "synapse-verify"
+version = "0.1.0"
+dependencies = [
+ "synapse-contracts",
 ]
 
 [[package]]

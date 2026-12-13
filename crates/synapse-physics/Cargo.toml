@@ -3,9 +3,16 @@ name = "synapse-physics"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Synapse Physics: Extensible Rust framework for Physics-Informed Machine Learning and scientific computing"
+description = "Synapse Rust ML & Physics: Public facade uniting memory-budgeted runtime, verified schedules, CNN, higher-order AD, PINN, and corrosion modeling"
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
+synapse-contracts.workspace = true
+synapse-tensor.workspace = true
+synapse-verify.workspace = true
+synapse-cpu.workspace = true
+synapse-runtime.workspace = true
 synapse-core.workspace = true
 synapse-autodiff.workspace = true
 synapse-nn.workspace = true

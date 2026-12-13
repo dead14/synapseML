@@ -1,0 +1,10 @@
+[package]
+name = "synapse-contracts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Authoritative domain types, IR, plan/witness schemas, capability manifests, and port traits for Synapse Rust ML"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

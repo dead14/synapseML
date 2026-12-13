@@ -1,0 +1,9 @@
+[package]
+name = "synapse-verify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Independent trusted allocation & schedule witness verifier for Synapse Rust ML (depends ONLY on synapse-contracts)"
+
+[dependencies]
+synapse-contracts.workspace = true

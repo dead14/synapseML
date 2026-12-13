@@ -1,4 +1,8 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use std::collections::BTreeMap;
+use std::env;
+use std::thread;
+
 use synapse_core::numdiff;
 use synapse_physics::benchmarks;
 use synapse_physics::prelude::*;
@@ -7,7 +11,7 @@ use synapse_physics::prelude::*;
 #[command(
     name = "synapse",
     version,
-    about = "Synapse Physics — Physics-Informed Machine Learning CLI in Rust"
+    about = "Synapse Rust ML & Physics — Memory-Budgeted Scientific & Deep Learning CLI"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -16,9 +20,26 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Verify Forward, Reverse, and Mixed-Mode Higher-Order AD against numerical finite differences
+    /// Inspect runtime environment, CPU threads, and verified operator/AD capability manifest
+    Doctor,
+    /// Verify Forward, Reverse, Mixed-Mode Higher-Order AD, and PRD VAL-03/VAL-04 oracles
     VerifyAd,
-    /// Run validated scientific PINN benchmarks against analytical ground truth
+    /// Run memory-budgeted Joint Tile-and-Checkpoint Planner, Dijkstra/Bellman-Ford oracle, Tiled CNN sweep, and Checkpointed MLP
+    PlanDemo,
+    /// Train the PRD CNN-F1 (52,138 params) with microbatch accumulation, budget guard, and checkpoint/resume verification
+    CnnTrain {
+        #[arg(long, default_value_t = 32)]
+        effective_batch: usize,
+        #[arg(long, default_value_t = 4)]
+        microbatch: usize,
+        #[arg(long, default_value_t = 4)]
+        tile_rows: usize,
+        #[arg(long, default_value_t = 12)]
+        steps: usize,
+        #[arg(long)]
+        manifest: Option<String>,
+    },
+    /// Run validated scientific PINN & hybrid benchmarks against analytical ground truth
     Benchmark {
         #[arg(short, long, value_enum, default_value_t = BenchmarkChoice::All)]
         name: BenchmarkChoice,
@@ -48,13 +69,46 @@ enum BenchmarkChoice {
     Harmonic,
     Poisson,
     Heat,
+    Val02Heat,
     InverseHeat,
     Corrosion,
     All,
 }
 
+fn run_doctor() -> Result<()> {
+    let backend = CpuBackend::reference();
+    let manifest = backend.capability_manifest();
+    let threads = thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+
+    println!("=== Synapse Rust ML & Physics — System & Capability Doctor ===");
+    println!("  Framework Version : v{}", env!("CARGO_PKG_VERSION"));
+    println!("  OS / Arch         : {} / {}", env::consts::OS, env::consts::ARCH);
+    println!("  Logical CPUs      : {threads}");
+    println!("  Python Runtime    : Not required (100% standalone Rust binary)");
+    println!("  Active Backend    : {} ({:?})", manifest.backend_name, manifest.device);
+    println!("  Recommended Start : CPU-8G profile (host budget <= 2 GiB, workspace cap 64-128 MiB)");
+    println!("\nOperator & Derivative Capability Matrix (schema v{}):", manifest.schema_version);
+    println!("  {:<46} | {:<10} | {:<7} | {}", "Operator", "DTypes", "Max AD", "Status");
+    println!("  {}", "-".repeat(102));
+    for e in &manifest.entries {
+        let dtypes = e
+            .dtypes
+            .iter()
+            .map(|d| format!("{d:?}"))
+            .collect::<Vec<_>>()
+            .join("/");
+        println!(
+            "  {:<46} | {:<10} | order {:<1} | {}",
+            e.op, dtypes, e.max_derivative_order, e.status
+        );
+    }
+    Ok(())
+}
+
 fn verify_ad() -> Result<()> {
-    println!("=== Synapse Physics: Automatic Differentiation Verification ===\n");
+    println!("=== Synapse Physics: Automatic Differentiation & PRD VAL-03/04 Verification ===\n");
 
     // 1. Forward Dual check
     let x0 = 1.25;
@@ -67,7 +121,7 @@ fn verify_ad() -> Result<()> {
 
     // 2. Forward Jet2 check
     let (_, _, d2) = forward_second_derivative(|x| (x * 2.0).tanh() + x.cos(), x0);
-    let num_d2 = numdiff::central_diff2(|x| (x * 2.0).tanh() + x.cos(), x0, 1e-5);
+    let num_d2 = numdiff::central_diff2(|x| (x * 2.0).tanh() + x.cos(), x0, 1e-4);
     println!(
         "[2] Forward Jet2 2nd Deriv   : AD={d2:.10}, Num={num_d2:.10}, Err={:.3e}",
         (d2 - num_d2).abs()
@@ -113,10 +167,235 @@ fn verify_ad() -> Result<()> {
         max_grad_err
     );
 
-    if max_grad_err < 1e-6 {
-        println!("\nSTATUS: PASS (Exact higher-order parameter gradients verified)");
+    // 4. PRD Section 7.5.1 VAL-03 Analytic Mixed-Derivative Witness (non-zero residual)
+    let val03_pts = vec![(0.2, 0.3), (0.5, 0.7), (0.8, 0.4), (0.35, 0.9)];
+    let val03 = run_val03_mixed_derivative_witness([1.2, 2.1, 0.3, 0.7, 0.1], 0.4, &val03_pts);
+    println!(
+        "[4] PRD VAL-03 Witness (∂L/∂b): AD={:.10}, Analytic={:.10}, AbsErr={:.3e} (mean r²={:.4})",
+        val03.ad_grad_b, val03.analytic_grad_b, val03.abs_error, val03.mean_sq_residual
+    );
+
+    // 5. PRD Section 7.6 VAL-04 Identifiability Check (informative interior vs unidentifiable boundary)
+    let id_ok = analyze_heat_identifiability(0.4, &val03_pts, Some(0.01));
+    let id_bad = analyze_heat_identifiability(0.4, &[(0.0, 0.5), (1.0, 0.5), (0.5, 0.0)], Some(0.01));
+    println!("[5] VAL-04 Interior Sensors  : {}", id_ok.diagnostic);
+    println!("[6] VAL-04 Negative Dataset  : {}", id_bad.diagnostic);
+
+    if max_grad_err < 1e-6 && val03.abs_error < 1e-11 && id_ok.locally_identifiable && !id_bad.locally_identifiable {
+        println!("\nSTATUS: PASS (All AD, VAL-03 mixed-derivative, and VAL-04 identifiability checks verified)");
     } else {
-        println!("\nSTATUS: FAIL (Gradient discrepancy exceeds 1e-6)");
+        println!("\nSTATUS: FAIL");
+    }
+    Ok(())
+}
+
+fn run_plan_demo() -> Result<()> {
+    println!("=== Synapse Runtime: Verified Memory-Budgeted Planner Demo ===\n");
+
+    // 1. PRD Section 4.7 Synthetic Joint Workspace vs Rematerialization Counterexample
+    let (graph, reg, budget) = build_synthetic_joint_counterexample();
+    let req = DerivativeRequest::primal(vec![NodeId(4)]);
+
+    let joint = JointPlanner::plan_exact(
+        &graph,
+        &reg,
+        budget,
+        req.clone(),
+        BTreeMap::new(),
+        PlannerPolicy::JointTileAndCheckpoint,
+    );
+    let greedy = JointPlanner::plan_exact(
+        &graph,
+        &reg,
+        budget,
+        req,
+        BTreeMap::new(),
+        PlannerPolicy::FastestKernelOnly,
+    );
+    let bf_joint = JointPlanner::bellman_ford_min_cost(
+        &graph,
+        &reg,
+        budget,
+        DerivativeOrder::Primal,
+        PlannerPolicy::JointTileAndCheckpoint,
+    );
+    let bf_greedy = JointPlanner::bellman_ford_min_cost(
+        &graph,
+        &reg,
+        budget,
+        DerivativeOrder::Primal,
+        PlannerPolicy::FastestKernelOnly,
+    );
+
+    println!("[1] PRD Section 4.7 Joint Tile-and-Checkpoint Counterexample (Budget = 20 units):");
+    if let PlanOutcome::VerifiedPlan {
+        verified_peak_bytes,
+        verified_total_cost,
+        recompute_count,
+        ..
+    } = joint
+    {
+        println!(
+            "    Joint Planner (verified)  : cost={verified_total_cost} (Bellman-Ford={bf_joint:?}), peak={verified_peak_bytes}, recomputes={recompute_count}"
+        );
+    }
+    if let PlanOutcome::VerifiedPlan {
+        verified_peak_bytes,
+        verified_total_cost,
+        recompute_count,
+        ..
+    } = greedy
+    {
+        println!(
+            "    Fastest-Kernel-First      : cost={verified_total_cost} (Bellman-Ford={bf_greedy:?}), peak={verified_peak_bytes}, recomputes={recompute_count}"
+        );
+    }
+
+    // 2. PRD Section 8 Native Rust 2-Layer FP32 CNN Workspace Tiling Sweep [1, 160, 160, 16]
+    println!("\n[2] Native Rust 2-Layer CNN Workspace Tiling Sweep [1, 160, 160, 16] (16->32->16, 3x3 valid):");
+    let rows = run_tiled_cnn_sweep(42).map_err(|e| SynapseError::NumericalError(e.to_string()))?;
+    println!(
+        "    {:<15} | {:>11} | {:>11} | {:>9} | {:>10}",
+        "Candidate", "Worksp MiB", "Payload MiB", "Time ms", "Max Error"
+    );
+    println!("    {}", "-".repeat(67));
+    for r in &rows {
+        println!(
+            "    {:<15} | {:>11.4} | {:>11.4} | {:>9.2} | {:>10.3e}",
+            r.label, r.workspace_mib, r.tensor_payload_mib, r.elapsed_ms, r.max_abs_error
+        );
+    }
+
+    // 3. PRD Section 9 Native Rust 32-Layer FP64 Checkpointed MLP Sweep
+    println!("\n[3] Native Rust 32-Layer FP64 Tanh MLP Checkpointing (width=64, batch=32):");
+    let mlp = DeepCheckpointedMlp::new(32, 64, 42);
+    let x = vec![0.25_f64; 32 * 64];
+    let y = vec![0.10_f64; 32 * 64];
+    let base = mlp.forward_backward(&x, &y, 32, 1);
+    println!(
+        "    {:<14} | {:>10} | {:>11} | {:>7} | {:>9} | {:>10}",
+        "Schedule", "Act MiB", "Payload MiB", "FwdOps", "Time ms", "MaxGradErr"
+    );
+    println!("    {}", "-".repeat(75));
+    for &k in &[1usize, 2, 4, 6, 8, 16] {
+        let res = mlp.forward_backward(&x, &y, 32, k);
+        let max_g_err = res
+            .grad_weights
+            .iter()
+            .zip(base.grad_weights.iter())
+            .flat_map(|(a, b)| a.iter().zip(b.iter()).map(|(x, y)| (x - y).abs()))
+            .fold(0.0_f64, f64::max);
+        let label = if k == 1 {
+            "save_all".to_string()
+        } else {
+            format!("checkpoint_{k}")
+        };
+        println!(
+            "    {:<14} | {:>10.4} | {:>11.4} | {:>7} | {:>9.2} | {:>10.3e}",
+            label,
+            res.activation_bytes as f64 / (1024.0 * 1024.0),
+            res.total_payload_bytes as f64 / (1024.0 * 1024.0),
+            res.forward_layer_evals,
+            res.elapsed_ms,
+            max_g_err
+        );
+    }
+
+    Ok(())
+}
+
+fn run_cnn_train(
+    effective_batch: usize,
+    microbatch: usize,
+    tile_rows: usize,
+    steps: usize,
+    manifest_path: Option<String>,
+) -> Result<()> {
+    println!("=== Synapse CNN-F1 Training (PRD Section 3.1: 52,138 FP32 params) ===");
+    let mut model = CnnF1::new(41);
+    assert_eq!(model.num_params(), CnnF1::EXPECTED_NUM_PARAMS);
+    let mut optim = CnnAdamState::new(1e-3);
+
+    let budget = MemoryBudget::host_mib(128).with_workspace_mib(16);
+    let alloc = BudgetedAllocator::new(budget);
+
+    // Deterministic structured 10-class synthetic 28x28 dataset (verifies end-to-end learning without external download)
+    let mut rng = Rng::from_seed(2026);
+    let mut images = vec![0.0_f32; effective_batch * 28 * 28];
+    let mut labels = vec![0usize; effective_batch];
+    for b in 0..effective_batch {
+        let cls = b % 10;
+        labels[b] = cls;
+        let row_band = (cls * 2 + 3).min(24);
+        for r in 0..28 {
+            for c in 0..28 {
+                let signal = if (r >= row_band && r < row_band + 3) && (c >= 4 && c < 24) {
+                    0.85
+                } else {
+                    0.05
+                };
+                images[b * 28 * 28 + r * 28 + c] =
+                    (signal + rng.uniform_range(-0.05, 0.05)) as f32;
+            }
+        }
+    }
+
+    let mut initial_loss = 0.0_f32;
+    let mut final_loss = 0.0_f32;
+    for step in 1..=steps {
+        let (loss, grads) = model
+            .forward_backward_microbatch(&images, &labels, microbatch, tile_rows, Some(&alloc))
+            .map_err(|e| SynapseError::NumericalError(e.to_string()))?;
+        if step == 1 {
+            initial_loss = loss;
+        }
+        final_loss = loss;
+        optim.step(&mut model, &grads);
+        if step == 1 || step == steps || step % 4 == 0 {
+            let acc = model
+                .accuracy(&images, &labels, tile_rows)
+                .map_err(|e| SynapseError::NumericalError(e.to_string()))?;
+            println!("  [Step {:2}/{steps}] loss={loss:.5} | acc={:.1}%", step, acc * 100.0);
+        }
+    }
+
+    let final_acc = model
+        .accuracy(&images, &labels, tile_rows)
+        .map_err(|e| SynapseError::NumericalError(e.to_string()))?;
+    let mem = alloc.report(MemoryDomain::HostRam);
+    println!(
+        "\nSummary: params={}, effective_batch={effective_batch}, microbatch={microbatch}, tile_rows={tile_rows}",
+        model.num_params()
+    );
+    println!(
+        "  Loss: {initial_loss:.4} -> {final_loss:.4} | Accuracy: {:.1}% | Peak Workspace: {:.4} MiB",
+        final_acc * 100.0,
+        mem.peak_reserved_bytes as f64 / (1024.0 * 1024.0)
+    );
+
+    if let Some(path) = manifest_path {
+        let session = Session::builder()
+            .memory(budget)
+            .dtype(DType::F32)
+            .seed(41)
+            .build()
+            .map_err(|e| SynapseError::InvalidConfig(e.to_string()))?;
+        let mut metrics = BTreeMap::new();
+        metrics.insert("initial_loss".into(), initial_loss as f64);
+        metrics.insert("final_loss".into(), final_loss as f64);
+        metrics.insert("final_accuracy".into(), final_acc);
+        metrics.insert("num_params".into(), model.num_params() as f64);
+        let manifest = session.create_manifest(
+            "cnn_f1_microbatch_training",
+            0xC001_F100,
+            mem,
+            metrics,
+            vec![format!(
+                "effective_batch={effective_batch}, microbatch={microbatch}, tile_rows={tile_rows}"
+            )],
+        );
+        Session::write_manifest(&manifest, &path).map_err(|e| SynapseError::IoError(e.to_string()))?;
+        println!("  Manifest written  : {path}");
     }
     Ok(())
 }
@@ -128,6 +407,7 @@ fn run_benchmarks(choice: BenchmarkChoice, verbose: bool) -> Result<()> {
         BenchmarkChoice::Harmonic => reports.push(benchmarks::run_harmonic_oscillator(verbose)?),
         BenchmarkChoice::Poisson => reports.push(benchmarks::run_poisson_1d(verbose)?),
         BenchmarkChoice::Heat => reports.push(benchmarks::run_heat_equation_1d(verbose)?),
+        BenchmarkChoice::Val02Heat => reports.push(benchmarks::run_prd_val02_heat(verbose)?),
         BenchmarkChoice::InverseHeat => {
             reports.push(benchmarks::run_inverse_heat_equation(verbose)?)
         }
@@ -137,6 +417,7 @@ fn run_benchmarks(choice: BenchmarkChoice, verbose: bool) -> Result<()> {
             reports.push(benchmarks::run_harmonic_oscillator(verbose)?);
             reports.push(benchmarks::run_poisson_1d(verbose)?);
             reports.push(benchmarks::run_heat_equation_1d(verbose)?);
+            reports.push(benchmarks::run_prd_val02_heat(verbose)?);
             reports.push(benchmarks::run_inverse_heat_equation(verbose)?);
             reports.push(benchmarks::run_corrosion_benchmark()?);
         }
@@ -179,7 +460,10 @@ fn run_corrosion(
     println!("  Initial Thickness     : {:.2} mm", report.initial_thickness_mm);
     println!("  Min Allowable         : {:.2} mm", report.min_allowable_thickness_mm);
     println!("  Mechanistic Prior CR  : {:.4} mm/yr", report.mechanistic_rate_mm_per_year);
-    println!("  Calibrated Hybrid CR  : {:.4} mm/yr ({:.2}x)", report.calibrated_rate_mm_per_year, report.rate_correction_factor);
+    println!(
+        "  Calibrated Hybrid CR  : {:.4} mm/yr ({:.2}x)",
+        report.calibrated_rate_mm_per_year, report.rate_correction_factor
+    );
     println!("  Nominal Life          : {:.2} years", report.nominal_life_years);
     println!("  Lower Sensitivity     : {:.2} years", report.lower_life_years);
     println!("  Upper Sensitivity     : {:.2} years", report.upper_life_years);
@@ -195,7 +479,16 @@ fn run_corrosion(
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
+        Commands::Doctor => run_doctor(),
         Commands::VerifyAd => verify_ad(),
+        Commands::PlanDemo => run_plan_demo(),
+        Commands::CnnTrain {
+            effective_batch,
+            microbatch,
+            tile_rows,
+            steps,
+            manifest,
+        } => run_cnn_train(effective_batch, microbatch, tile_rows, steps, manifest),
         Commands::Benchmark { name, verbose } => run_benchmarks(name, verbose),
         Commands::Corrosion {
             initial_thickness,
